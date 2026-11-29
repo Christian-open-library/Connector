@@ -79,6 +79,21 @@ function test_definitions(): void
     assert_contains('ſinne', $defs[0]['description']);
 }
 
+/** The library holds no AI translations, so a translation the model makes must be marked as its own. */
+function test_passage_tools_mark_translations_as_the_models_own(): void
+{
+    foreach (Tools::definitions() as $d) {
+        if (in_array($d['name'], ['search_library', 'read_passage', 'find_scripture_citations'], true)) {
+            assert_contains('no AI-', $d['description'], $d['name']);
+            assert_contains('the translation is your own', $d['description'], $d['name']);
+            assert_contains('original words', $d['description'], $d['name']);
+        }
+    }
+    col_src('Mcp');
+    assert_contains('the translation is your own', \ColLibrary\Mcp::INSTRUCTIONS);
+    assert_contains('(justify, grace, merit, church)', \ColLibrary\Mcp::INSTRUCTIONS);
+}
+
 function test_unknown_tool_is_a_protocol_error(): void
 {
     assert_throws(UnknownToolException::class, fn () => Tools::call('search', [], Fixture\context()));

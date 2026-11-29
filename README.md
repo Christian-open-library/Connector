@@ -24,7 +24,7 @@ Six read-only tools:
 
 Each result comes with the text around it, so the AI can quote an author's own position rather than an objection he goes on to answer. If a quotation appears word for word in the library, it ranks first.
 
-Each search result is marked as an exact, close, partial or loose match. "Close" means on the subject. It is not proof of the source. For who said something, the AI is told to use the quote checker. A result that credits its words to another writer ("as Augustine tells us") says so. When the library has nothing close to what was asked or has no such work, the result says NOT FOUND or NO CLOSE MATCH. It tells the AI not to quote from memory. Passages from scanned books are marked as uncorrected OCR.
+Each search result is marked as an exact, close, partial or loose match. "Close" means on the subject. It is not proof of the source. For who said something, the AI is told to use the quote checker. A result that credits its words to another writer ("as Augustine tells us") says so. When the library has nothing close to what was asked or has no such work, the result says NOT FOUND or NO CLOSE MATCH. It tells the AI not to quote from memory. Passages from scanned books are marked as uncorrected OCR. The library holds no AI-made translations, so when the AI translates a passage that isn't in English, it is told to show the original words and say the translation is its own.
 
 ## How it works
 
