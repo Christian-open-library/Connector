@@ -95,6 +95,7 @@ function test_not_found_says_it_proves_nothing(): void
     assert_contains('This does not show that the quotation is false', $text);
     assert_contains('Do not quote or cite it from memory', $text);
     assert_contains('The library has no works by Spurgeon.', $text);
+    assert_true(str_ends_with($text, \ColLibrary\Format::REQUEST_LINE), 'a not-found quote check ends with the request line');
     $owen = ok(['quote' => 'Sin is the greatest evil in all the wide world', 'author' => 'Owen']);
     assert_contains('The library has 2 works by Owen; it holds only some of this author\'s writings.', $owen);
 }

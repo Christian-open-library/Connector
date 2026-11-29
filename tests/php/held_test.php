@@ -57,6 +57,7 @@ function calls(): array
         $calls[] = ['find_works', ['query' => $q]];
         $calls[] = ['check_quote', ['quote' => $q]];
         $calls[] = ['define_term', ['term' => substr($q, 0, 100)]];
+        $calls[] = ['trace_phrase', ['phrase' => $q]];
     }
     $calls[] = ['search_library', ['query' => 'grace', 'author' => 'Quuxley Marrowby']];
     $calls[] = ['find_works', ['author' => 'Marrowby']];
@@ -65,6 +66,9 @@ function calls(): array
     $calls[] = ['find_works', ['query' => 'Tract']];
     $calls[] = ['check_quote', ['quote' => 'The zorbleth of the Lord is the beginning of wisdom', 'author' => 'Marrowby']];
     $calls[] = ['check_quote', ['quote' => 'The frumious heart is deceitful above all things']];
+    $calls[] = ['find_quotations_of', ['author' => 'Marrowby']];
+    $calls[] = ['find_quotations_of', ['author' => 'Bandersnatch Vole']];
+    $calls[] = ['find_quotations_of', ['author' => 'Augustine', 'words' => 'zorbleth']];
     foreach (['John 3:16', 'Romans 8:28', 'Jeremiah 17:9', '1 Corinthians 11:28'] as $ref) {
         $calls[] = ['find_scripture_citations', ['reference' => $ref, 'limit' => 20]];
     }
@@ -103,7 +107,8 @@ function test_the_calls_find_the_works_when_they_are_allowed(): void
     foreach (MARKS as $m) {
         assert_contains($m, $out, 'control: the allowed build serves the planted works');
     }
-    foreach (['search_library', 'find_works', 'check_quote', 'find_scripture_citations', 'read_passage'] as $tool) {
+    foreach (['search_library', 'find_works', 'check_quote', 'find_scripture_citations', 'read_passage', 'trace_phrase']
+             as $tool) {
         $hit = false;
         foreach (explode("\n== ", $out) as $block) {
             $hit = $hit || (str_starts_with($block, $tool) && (str_contains(substr($block, strpos($block, "\n")), 'zorbleth')

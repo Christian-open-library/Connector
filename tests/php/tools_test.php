@@ -47,7 +47,7 @@ function test_definitions(): void
 {
     $defs = Tools::definitions();
     assert_same(['search_library', 'read_passage', 'find_works', 'read_scripture', 'find_scripture_citations',
-                 'define_term', 'check_quote'], array_column($defs, 'name'));
+                 'define_term', 'check_quote', 'trace_phrase', 'find_quotations_of'], array_column($defs, 'name'));
     foreach ($defs as $d) {
         assert_true((bool) preg_match('/^[a-z0-9_]{1,64}$/', $d['name']), 'name');
         assert_true(is_string($d['title']) && $d['title'] !== '', 'title');
@@ -204,6 +204,7 @@ function test_exact_mode_via_tool(): void
     assert_contains('NOT FOUND: no passage in the library contains the exact phrase "xylophone quartet". Old spellings '
         . 'are matched automatically', $none);
     assert_contains('say the library could not confirm it. ' . Format::FROM_MEMORY_RULE, $none);
+    assert_true(str_ends_with($none, Format::REQUEST_LINE), 'a search that found nothing ends with the request line');
     $text = ok('search_library', ['query' => 'grace', 'offset' => 4]);
     assert_contains('offset applies only to mode "exact" and was ignored.', $text);
 }
@@ -301,8 +302,11 @@ function test_find_works(): void
     $sorted = $m[1];
     sort($sorted);
     assert_same(['101', '102'], $sorted, 'the word that is nowhere is left out, the rest must all match');
-    assert_contains(Format::FROM_MEMORY_RULE . "\n\nWorks 1-", $some);
+    assert_contains(Format::FROM_MEMORY_RULE . ' ' . Format::REQUEST_LINE . "\n\nWorks 1-", $some);
+    assert_contains(Format::REQUEST_LINE, $none);
+    assert_same(1, substr_count($none, 'suggest-a-book'), 'the request line comes once');
     assert_false(str_contains(ok('find_works', ['query' => 'augustine confessions']), 'NOT FOUND'), 'a full match says nothing');
+    assert_false(str_contains(ok('find_works', ['query' => 'augustine confessions']), 'suggest-a-book'), 'a found work gets no request line');
     assert_contains('No works in the library match these filters: collection docsouth.',
         err('find_works', ['collection' => 'docsouth']));
 }
@@ -318,6 +322,7 @@ function test_find_works_forgives_names_and_slips(): void
     assert_true(str_starts_with($slip, 'NOT FOUND AS ASKED: "agustine" is in no title or author\'s name in the library, '
         . 'so it was searched as "augustine confessions"'), 'a correction leads, so a different writer ("Packer" -> Parker) is not passed off');
     assert_contains('tell the user the library does not have it', $slip);
+    assert_contains(Format::REQUEST_LINE, $slip);
     assert_contains('work_id 101', ok('find_works', ['query' => "Owen's mortification"]));
     assert_contains('NOT FOUND: no works found for "xyz"', err('find_works', ['query' => 'xyz']), 'short words are not corrected');
 }
@@ -439,7 +444,7 @@ function test_mcp_round_trip(): void
     $legacy = ['MCP-Protocol-Version' => '2025-11-25'];
     $list = $post(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], $legacy);
     assert_same(['search_library', 'read_passage', 'find_works', 'read_scripture', 'find_scripture_citations',
-                 'define_term', 'check_quote'], array_column($list['result']['tools'], 'name'));
+                 'define_term', 'check_quote', 'trace_phrase', 'find_quotations_of'], array_column($list['result']['tools'], 'name'));
     $call = $post(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call',
                    'params' => ['name' => 'search_library', 'arguments' => ['query' => 'the chief end of man', 'limit' => 2]]], $legacy);
     assert_false($call['result']['isError']);
@@ -512,4 +517,14 @@ function test_search_library_adds_the_group_hint(): void
     assert_contains('For what the Puritans themselves wrote', ok('search_library', ['query' => 'puritan sabbath']));
     assert_not_contains('For what the Puritans themselves wrote',
         ok('search_library', ['query' => 'puritan sabbath', 'author' => 'owen']), 'not when an author is set');
+}
+
+function test_comparing_traditions_guidance(): void
+{
+    $search = array_column(Tools::definitions(), null, 'name')['search_library']['description'];
+    foreach ([$search, \ColLibrary\Mcp::INSTRUCTIONS] as $text) {
+        assert_contains('To compare traditions or confessions on a question, search once per tradition (tradition set)', $text);
+        assert_contains('once per confession (find it with find_works and search with its work_id)', $text);
+        assert_contains('saying who each writer was', $text);
+    }
 }

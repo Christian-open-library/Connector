@@ -46,7 +46,7 @@ import requests
 LEGACY_VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
 MODERN_VERSION = '2026-07-28'
 EXPECTED_TOOLS = ('search_library', 'read_passage', 'find_works', 'read_scripture', 'find_scripture_citations',
-                  'define_term', 'check_quote')
+                  'define_term', 'check_quote', 'trace_phrase', 'find_quotations_of')
 TOOL_NAME_RE = re.compile(r'^[a-z0-9_]{1,64}$')
 KEY_RE = re.compile(r'/mcp/([A-Za-z0-9_-]{20,128})(?=$|[/?&#])')
 REF_RE = re.compile(r'\bP(\d{6,12})\b')
@@ -461,6 +461,8 @@ class Conformance:
                                modern=modern, must_contain='Citations of Romans 8:28 in the library')
         self.check_tool_result('tools/call define_term', call('define_term', {'term': 'grace', 'limit': 3}),
                                modern=modern, must_contain='Dictionary entries for "grace"')
+        self.check_tool_result('tools/call find_quotations_of',
+                               call('find_quotations_of', {'author': 'Martin Luther', 'limit': 2}), modern=modern)
         self.check_tool_result('unknown Bible book -> isError result with close matches',
                                call('read_scripture', {'reference': 'Phillipians 4:13'}), want_error=True,
                                modern=modern, must_contain='Did you mean Philippians?')
@@ -504,7 +506,8 @@ class Conformance:
                                ('find_works', {'limit': 2}),
                                ('read_scripture', {'reference': 'Ps 23:1', 'translation': 'kjv'}),
                                ('find_scripture_citations', {'reference': 'John 3:16', 'limit': 2}),
-                               ('define_term', {'term': 'conversation', 'limit': 2})):
+                               ('define_term', {'term': 'conversation', 'limit': 2}),
+                               ('find_quotations_of', {'author': 'Martin Luther', 'limit': 2})):
                 if name == 'read_passage':
                     if ref is None:
                         self.check(f'{label}: call_tool read_passage', False, 'no ref from the search to read')

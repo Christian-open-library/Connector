@@ -68,7 +68,12 @@ final class Churches
 
     /** Writers whose authors.csv value does not say their tradition: Hus's followers became the Moravians;
      *  Wycliffe was neither Catholic in the filter's sense nor of a later church. */
-    public const WRITER_EXCEPTIONS = ['Jan Hus' => ['Moravian'], 'John Wycliffe' => []];
+    public const WRITER_EXCEPTIONS = ['Jan Hus' => ['Moravian'], 'John Wycliffe' => [],
+        // Filed as "Other Christian" in the authors table, which no tradition takes: Moravian and Stone-Campbell
+        // writers (tradition test 2026-11-28: the Moravian and Restorationist searches missed them).
+        'Nicolaus Ludwig von Zinzendorf' => ['Moravian'], 'August Gottlieb Spangenberg' => ['Moravian'],
+        'John Amos Comenius' => ['Moravian'], 'Alexander Campbell' => ['Restorationist'],
+        'Barton Warren Stone' => ['Restorationist'], 'Walter Scott' => ['Restorationist']];
 
     /**
      * Puritans by the church named in their note: Presbyterian; Congregational (also Independent, Separatist,

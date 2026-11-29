@@ -22,6 +22,10 @@ import urllib.request
 
 PROTOCOL = '2025-11-25'
 
+# The connector's tools, in the order tools/list gives them (Tools::definitions).
+TOOLS = ['search_library', 'read_passage', 'find_works', 'read_scripture', 'find_scripture_citations', 'define_term',
+         'check_quote', 'trace_phrase', 'find_quotations_of']
+
 # check_quote as AI apps call it: (what it checks, the arguments, the verdict it must give, the author of the work it
 # must cite or None). Each answer was confirmed by hand against the library (16 November 2026). Keep each one to a
 # result that new books cannot change, and add a line whenever a wrong answer is fixed. (Until 2026-11-16 these ran
@@ -130,7 +134,7 @@ def main():
         return 1
     _, r = call(url, {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'})
     names = [t['name'] for t in r.get('result', {}).get('tools', [])]
-    check('tools/list', len(names) == 7, ', '.join(names))
+    check('tools/list', names == TOOLS, ', '.join(names))
     for i, (name, args, must) in enumerate([
         ('search (best)', {'query': 'the assurance of salvation', 'limit': 3}, '[1] P'),
         ('search (exact)', {'query': 'grace of god', 'mode': 'exact', 'limit': 2}, '[1] P'),
@@ -159,6 +163,14 @@ def main():
                           'quote': 'Be killing sin, or it will be killing you', 'author': 'Spurgeon'}}})
     check('check_quote', 'FOUND, BUT NOT BY Spurgeon' in text(r) and 'John Owen' in text(r),
           text(r).split('\n', 2)[1][:90] if text(r).count('\n') else text(r)[:90])
+    _, r = call(url, {'jsonrpc': '2.0', 'id': 24, 'method': 'tools/call',
+                      'params': {'name': 'trace_phrase', 'arguments': {'phrase': 'covenant of redemption', 'limit': 2}}})
+    check('trace_phrase', 'Rutherford' in text(r) or 'Dickson' in text(r) or 'Walker' in text(r),
+          text(r).split('\n', 1)[0][:90])
+    _, r = call(url, {'jsonrpc': '2.0', 'id': 25, 'method': 'tools/call',
+                      'params': {'name': 'find_quotations_of', 'arguments': {'author': 'John Calvin', 'limit': 2}}})
+    check('find_quotations_of', '[1] P' in text(r) and not r.get('result', {}).get('isError'),
+          text(r).split('\n', 1)[0][:90])
     u = urllib.parse.urlsplit(url)
     base = f'{u.scheme}://{u.netloc}'
     site = 'https://christianopenlibrary.org'

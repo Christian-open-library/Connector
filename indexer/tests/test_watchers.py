@@ -273,13 +273,16 @@ class OfficeErrors(unittest.TestCase):
         exec(self.TOOL.read_text().split('\ndef shown')[0].split('os.chdir')[1].split('\n', 1)[1], ns)
         tools = set(re.findall(r"^\s+'([a-z_]+)' => self::[a-zA-Z]+\(\.\.\.\),", (ROOT / 'plugin/col-library-connector/src/Tools.php').read_text(), re.M))
         self.assertEqual(ns['TOOLS'], tools)
-        self.assertEqual(len(tools), 7)
+        self.assertEqual(len(tools), 9)
 
     def test_the_installer_carries_the_tested_file_and_asks_before_it_changes_anything(self):
         script = self.INSTALLER.read_text()
-        payload = self.TOOL.read_text()
-        self.assertIn("<<'PY'\n" + payload + 'PY\n', script, 'the installer holds the tested tool, byte for byte')
+        # The tool it carries has since been replaced by tool-names-2026-11-28.sh (test below); its own copy differs
+        # from today's only in the known tool names.
+        payload = re.search(r"<<'PY'\n(#!/usr/bin/python3 -I\n.*?)PY\n", script, re.S).group(1)
         self.assertIn('WANT_BIN=' + hashlib.sha256(payload.encode()).hexdigest() + '\n', script)
+        self.assertEqual(re.sub(r"TOOLS = \{[^}]*\}", 'TOOLS', payload),
+                         re.sub(r"TOOLS = \{[^}]*\}", 'TOOLS', self.TOOL.read_text()))
         self.assertEqual(subprocess.run(['bash', '-n', str(self.INSTALLER)]).returncode, 0)
         ask = script.index("printf 'Type yes to go ahead: '")
         stage = script.index('STAGE=$(mktemp -d /root/')
@@ -293,6 +296,20 @@ class OfficeErrors(unittest.TestCase):
         self.assertEqual(script.count('NOPASSWD: %s ""\\n'), 2, 'both sudoers rules end with "": no arguments')
         self.assertIn('ok(d.get("members")) and ok(d.get("blocked"))', script)
         self.assertIn('ok(d.get("members")) and ok(d.get("blocked"))', (ROOT / 'deploy/office/connector/library-deploy').read_text())
+
+    def test_the_tool_names_installer_carries_both_tested_files(self):
+        path = ROOT / 'deploy/office/tool-names-2026-11-28.sh'
+        script = path.read_text()
+        for name, want in (('library-log-errors', 'WANT_ERRS'), ('library-account-patterns', 'WANT_ACCTS')):
+            payload = (ROOT / 'deploy/office/files' / name).read_text()
+            self.assertIn("<<'PY'\n" + payload + 'PY\n', script, f'{name}, byte for byte')
+            self.assertIn(f'{want}=' + hashlib.sha256(payload.encode()).hexdigest() + '\n', script)
+            self.assertIn("'trace_phrase'", payload)
+        self.assertEqual(subprocess.run(['bash', '-n', str(path)]).returncode, 0)
+        ask = script.index("printf 'Type yes to go ahead: '")
+        self.assertLess(script.index('sha256sum "$STAGE/library-log-errors"'), ask, 'hash the copy, then ask')
+        for change in ('install -o root', 'mkdir "$BAK"'):
+            self.assertNotIn(change, script[:ask], 'nothing is changed before the yes')
 
     def test_the_member_list_check_wants_a_good_blocked_list(self):
         line = next(l for l in (ROOT / 'deploy/office/connector/library-deploy').read_text().splitlines() if 'd.get("blocked")' in l)

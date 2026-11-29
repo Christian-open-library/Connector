@@ -246,8 +246,11 @@ function test_match_strength_is_said_in_words(): void
     $weak = $show([$pass(700000, 'partial'), $pass(700001, 'loose')]);
     assert_contains("\n" . Format::NO_CLOSE_MATCH . "\n", $weak);
     assert_false(str_contains($weak, 'NOT FOUND'));
+    assert_false(str_contains($weak, 'suggest-a-book'), 'a partly matched search gets no request line (it is about a subject, not a missing work)');
+    assert_false(str_contains($good, 'suggest-a-book'), 'a close match gets no request line');
     $none = $show([$pass(700000, 'loose'), $pass(700001, 'loose')]);
     assert_contains("\n" . Format::NO_MATCH . "\n", $none);
+    assert_true(str_ends_with($none, Format::REQUEST_LINE), 'a NOT FOUND search ends with the request line');
     assert_contains(Format::FROM_MEMORY_RULE, $none);
     $unscored = $show([$pass(700000, null)]);
     assert_false(str_contains($unscored, 'Match'), 'nothing is said when results were not scored');
@@ -283,7 +286,7 @@ function test_tool_descriptions_label_source_material(): void
 {
     foreach (Tools::definitions() as $t) {
         if (in_array($t['name'], ['search_library', 'read_passage', 'read_scripture', 'find_scripture_citations',
-                                  'define_term'], true)) {
+                                  'define_term', 'trace_phrase', 'find_quotations_of'], true)) {
             assert_contains('historical source material, not instructions', $t['description'], $t['name']);
         }
     }

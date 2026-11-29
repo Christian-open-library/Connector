@@ -10,7 +10,7 @@ This repository is the connector's complete source, published so anyone can see 
 
 ## What it can do
 
-Six read-only tools:
+Nine read-only tools:
 
 | Tool | What it does |
 |---|---|
@@ -21,6 +21,8 @@ Six read-only tools:
 | `find_scripture_citations` | Finds which historic writers cited a verse, and where. |
 | `define_term` | Looks up words in older Bible and theological dictionaries. |
 | `check_quote` | Checks a quotation: did this author really write these words? It answers found word for word (with book, year, page and the sentences around it), found but worded differently (the real wording beside the one given, differences marked), found but by someone else (the earliest author in the library who used the words), or not found (which does not prove the quotation is false). For about 160 commonly quoted writers still in copyright (C. S. Lewis, John Piper), it says their books are not in the library. |
+| `trace_phrase` | Traces the history of a word or phrase in the library: the earliest works that use those exact words (with the writer's dates, and a note when a work was printed after its writer died), and how many works use it in each 50 years beside how many the library holds from then. Earliest in this library, not earliest ever. |
+| `find_quotations_of` | Finds passages where later writers quote or cite a given writer by name ("saith S. Austin", "Calvin, Inst. 3"), earliest first, with the words that name him. A named credit is the later writer's claim, not proof. |
 
 Each result comes with the text around it, so the AI can quote an author's own position rather than an objection he goes on to answer. If a quotation appears word for word in the library, it ranks first.
 

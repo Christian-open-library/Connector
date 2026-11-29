@@ -18,7 +18,8 @@ use ColLibrary\Store;
 use ColLibrary\Voyage;
 
 col_src('Context', 'Config', 'Log', 'Licensed', 'RateLimit', 'Text', 'Store', 'Voyage', 'Search', 'Churches', 'Format', 'Tools', 'Bible',
-    'Citations', 'Subject', 'Dictionary', 'Quote');
+    'Citations', 'Subject', 'Dictionary', 'Quote', 'QuotedBy');
+col_src('Trace', 'PublicSearch');   // trace_phrase (Trace::Matcher reads words with PublicSearch::tokens)
 
 const DIR = __DIR__;
 const REALMODE_DIR = __DIR__ . '/realmode';   // same build, meta embed_fake = 0

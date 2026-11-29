@@ -96,7 +96,8 @@ final class Format
             }
             $blocks[] = ['head' => $head, 'text' => Text::inert($p['text']), 'tail' => $tail];
         }
-        return self::assemble($top, $blocks, self::notesFooter($notes));
+        $notFound = $matches !== [] && array_intersect($matches, ['exact', 'close', 'partial']) === [];
+        return self::assemble($top, $blocks, self::notesFooter($notes) . ($notFound ? "\n\n" . self::REQUEST_LINE : ''));
     }
 
     /** Shown above every list of search results. */
@@ -123,6 +124,10 @@ final class Format
     /** Shown when every result is only loosely related. */
     public const NO_MATCH = 'NOT FOUND: nothing in the library matches this query; the passages below are only '
         . 'loosely related. Tell the user the library does not appear to have it. ' . self::FROM_MEMORY_RULE;
+
+    /** Last line of an answer that says the library lacks a work or author: where to ask for it. */
+    public const REQUEST_LINE = 'If a public-domain work the user wants is not in the library, they can ask for it to be '
+        . 'added: https://github.com/Christian-open-library/.github/issues/new?template=suggest-a-book.yml';
 
     /** What to do about something the library does not have. */
     public const FROM_MEMORY_RULE = 'Do not quote or cite it from memory as though it came from the library.';
@@ -206,7 +211,7 @@ final class Format
                 . (self::hasFilterNote($r->notes) ? ', or loosen the filters' : '') . '. If nothing is found, tell the '
                 . 'user the library does not appear to have it. ' . self::FROM_MEMORY_RULE;
         }
-        return $text . self::notesFooter($r->notes);
+        return $text . self::notesFooter($r->notes) . "\n\n" . self::REQUEST_LINE;
     }
 
     // ------------------------------------------------------------------------- read_passage
@@ -456,6 +461,69 @@ final class Format
             . self::notesFooter($r->notes);
     }
 
+    // -------------------------------------------------------------------------- find_quotations_of
+
+    /** Passages that quote or cite a writer by name, earliest first (QuotedBy). */
+    public static function quotedBy(QuotedByResult $r): string
+    {
+        $who = self::field($r->name, 200) . ($r->note !== '' ? ' (' . self::field($r->note, 300) . ')' : '');
+        $top = "Passages where later writers quote or cite $who by name" . ($r->heading !== '' ? " ({$r->heading})" : '')
+            . "\nName forms looked for: " . self::field(implode(', ', $r->forms), 400)
+            . "\nPassages " . ($r->offset + 1) . '-' . ($r->offset + count($r->hits)) . ', earliest first (at most '
+            . QuotedBy::PER_WORK . ' from one work). A named credit is the later writer\'s claim, not proof the words are '
+            . 'his: use check_quote to check them against his own works.';
+        $blocks = [];
+        foreach ($r->hits as $i => $p) {
+            $how = ' · Names him: "' . self::field($p['credit'], 80) . '"' . ($p['in_note'] ? ' (in a margin note)' : '');
+            $edition = $p['edition'] ? "\nDated by this edition ({$p['when']}), not by its writer: the credit may be the "
+                . 'editor\'s or translator\'s note.' : '';
+            if (($p['undated'] ?? false) && !$p['edition']) {
+                $edition = "\nThis edition's year is not known: a credit in a note may be its editor's or translator's, "
+                    . 'not the writer\'s.';
+            }
+            $blocks[] = ['head' => self::passageHeader($p, $r->offset + $i + 1) . $how . self::authorLine($p['work'])
+                             . self::churchLine($p['work']) . $edition,
+                         'text' => Text::inert($p['excerpt']),
+                         'tail' => self::scanLine($p['work']) . self::sourceLine($p['work'])
+                             . self::pageLinkLine($p['work'], $p['page_start'] ?? null, $p['excerpt'])];
+        }
+        $notes = $r->notes;
+        if ($r->more) {
+            $next = $r->offset + count($r->hits);
+            array_unshift($notes, $next <= QuotedBy::MAX_OFFSET
+                ? "More passages may follow: repeat with offset $next."
+                : 'More passages may follow, beyond the largest offset (' . QuotedBy::MAX_OFFSET . '): narrow by words, '
+                    . 'tradition, collection or years.');
+        } elseif ($r->incomplete) {
+            array_unshift($notes, 'Not every passage naming him could be read in the time of one call, so more may '
+                . 'follow: repeat with offset ' . ($r->offset + count($r->hits)) . ', or narrow by words, tradition, '
+                . 'collection or years.');
+        }
+        $notes[] = 'Text shown is the passage around the credit ("…" where it was cut); read the whole passage by its ref.';
+        return self::assemble($top, $blocks, self::notesFooter($notes));
+    }
+
+    /** Text for a writer no passage quotes by name (returned with isError). */
+    public static function noQuotations(QuotedByResult $r): string
+    {
+        $what = $r->offset > 0 ? 'No more passages (after the first ' . $r->offset . ')' : 'NOT FOUND: no passage';
+        $text = "$what in the library " . ($r->offset > 0 ? 'quote or cite ' : 'quotes or cites ') . self::field($r->name, 200) . ' by name'
+            . ($r->heading !== '' ? " ({$r->heading})" : '') . '. Looked for: ' . self::field(implode(', ', $r->forms), 400) . '.';
+        if ($r->incomplete && $r->offset > 0) {
+            $text = 'No passage found after the first ' . $r->offset . ' in the time of one call: not every passage naming '
+                . self::field($r->name, 200) . ' could be read, so this is not the end of the list. Narrow by words, '
+                . 'tradition, collection or years to see more.';
+            return $text . self::notesFooter($r->notes);
+        }
+        if ($r->incomplete) {
+            $text .= ' Not every passage naming him could be read in the time of one call (' . number_format($r->candidates)
+                . ' name him): narrow by words, tradition, collection or years, or try again.';
+        } elseif ($r->heading !== '') {
+            $text .= ' Try fewer words or looser filters.';
+        }
+        return $text . self::notesFooter($r->notes);
+    }
+
     // --------------------------------------------------------------------------- define_term
 
     /** Dictionary entries: headword, source and year, page, the dictionary's work_id, then the text. */
@@ -535,6 +603,9 @@ final class Format
             }
             foreach ($r->notes as $n) {
                 $lines[] = $n;
+            }
+            if ($r->modern === null) {
+                $lines[] = self::REQUEST_LINE;
             }
             return $top . "\n" . implode("\n", $lines);
         }
@@ -968,4 +1039,136 @@ final class Format
         }
         return PHP_INT_MAX;
     }
+
+    // ---------------------------------------------------------------------------- trace_phrase
+
+    /** How to read a trace (Format::trace): said with every one. */
+    public const TRACE_CAVEATS = 'How to read this: these are the earliest uses in this library, not the earliest '
+        . 'ever, and the library holds very different numbers of works from different periods, so compare the shares, '
+        . 'not the counts. Works are dated by the edition the library has: a later edition or a translation counts in '
+        . 'the years it was printed, and its wording may be an editor\'s or translator\'s. Scanned books are uncorrected '
+        . 'OCR, which can misread words, so some uses are missed. Only these exact words count, in this order: a '
+        . 'plural or another ending ("Puritans", "Puritanism") is a different word; trace each form separately. An '
+        . 'early use may be in another sense ("Methodist" for one who follows a method, a papal "dispensation"): read '
+        . 'the passage before calling it the first use in the later sense. Catalogue years of old books are sometimes '
+        . 'estimates.';
+
+    public static function trace(TraceResult $r): string
+    {
+        $q = Text::echo($r->phrase, 120);
+        $top = "History of \"$q\" in the library" . ($r->filters !== '' ? ' (' . $r->filters . ')' : '');
+        $blocks = [];
+        if ($r->earliest !== [] && $r->earliest[0]['work']['year'] === null) {
+            $top .= "\n" . self::CITE_RULE . "\n\nNo dated work in the library has these exact words. Works with no known "
+                . 'edition year that do, one per writer:';
+        } elseif ($r->earliest !== []) {
+            $top .= "\n" . self::CITE_RULE . "\n\nEarliest works in the library with these exact words, by the year of "
+                . 'the edition, one per writer:';
+        } else {
+            $top .= ($r->older !== [] ? "\n" . self::CITE_RULE : '') . "\n\n" . ($r->complete && $r->unsettled === 0 ? 'No dated edition in the library has these exact words'
+                    : 'No dated edition in the library with these exact words was found in the time allowed')
+                . ($r->older !== [] ? '; other texts that have them are below.' : '.');
+        }
+        $n = 0;
+        foreach ($r->earliest as $p) {
+            $blocks[] = self::traceBlock($p, ++$n);
+        }
+        foreach ($r->older as $i => $p) {
+            $b = self::traceBlock($p, ++$n);
+            if ($i === 0) {
+                $b['head'] = 'Earlier writers whose words the library has only in later printings, translations or transcribed '
+                    . 'texts (CCEL, Project Gutenberg, the creeds), which do not show when the words were first printed. The '
+                    . 'wording may be an editor\'s or translator\'s: check an edition from the writer\'s own time before '
+                    . "dating the words to it.\n\n" . $b['head'];
+            }
+            $blocks[] = $b;
+        }
+        $bottom = [];
+        if ($r->tableSkipped) {
+            $bottom[] = 'The counts by period could not be finished in the time allowed: ask again with a narrower range '
+                . 'of years or another filter.';
+        } elseif ($r->periods !== []) {
+            $lines = ['By period (the year each text was printed): works with these exact words, of the works the '
+                . 'library holds from those years:'];
+            foreach ($r->periods as $row) {
+                $lines[] = '- ' . $row['label'] . ': ' . self::traceCount($row);
+            }
+            if ($r->estimated) {
+                $lines[] = 'Counts marked "about" are estimated from ' . Trace::SAMPLE . ' of the matching works in that '
+                    . 'period, spread across it, each checked word for word.';
+            }
+            $bottom[] = implode("\n", $lines);
+        }
+        $extra = [];
+        if ($r->undated > 0) {
+            $extra[] = 'Up to ' . self::plural($r->undated, 'work') . ' with no known year ' . ($r->undated === 1 ? 'is' : 'are')
+                . ' left out of the counts.';
+        }
+        if (!$r->complete) {
+            $extra[] = 'Not every earlier work holding related forms of the words could be checked in the time allowed, '
+                . 'so an earlier use in the library may have been missed; a shorter span of years (year_from and year_to) '
+                . 'lets every work in it be checked.';
+        }
+        if ($r->originals > 0) {
+            $extra[] = 'The counts cover only works whose year is the year their text was printed (original editions and '
+                . 'dated scans); ' . self::plural($r->originals, 'transcribed text') . ' (CCEL, Project Gutenberg, the creeds '
+                . 'and others), whose year may be a first edition\'s or an original\'s, ' . ($r->originals === 1 ? 'is' : 'are')
+                . ' left out.';
+        }
+        if ($r->doubtful > 0) {
+            $extra[] = self::plural($r->doubtful, 'work') . ' dated before ' . ($r->doubtful === 1 ? 'its writer was' : 'their writers were')
+                . ' born ' . ($r->doubtful === 1 ? 'was' : 'were') . ' left out of the earliest works (a slip in the catalogue).';
+        }
+        $bottom[] = self::TRACE_CAVEATS . ($extra !== [] ? ' ' . implode(' ', $extra) : '');
+        return self::assemble($top, $blocks, "\n\n" . implode("\n\n", $bottom) . self::notesFooter($r->notes));
+    }
+
+    /** Text for a phrase no work holds word for word (returned with isError). */
+    public static function noTrace(TraceResult $r): string
+    {
+        $q = Text::echo($r->phrase, 120);
+        $where = $r->filters !== '' ? ' (' . $r->filters . ')' : '';
+        $head = $r->unsettled > 0
+            ? "NOT FOUND AMONG THOSE CHECKED: the index matched " . self::plural($r->candidates, 'work') . "$where for these "
+                . 'words or other forms of them; ' . number_format($r->candidates - $r->unsettled) . ' were read without '
+                . "finding the exact words \"$q\", and " . number_format($r->unsettled) . ' could not be read far enough in the '
+                . 'time allowed, so an exact use may still be among them. Narrow the search with filters to check them all.'
+            : "NOT FOUND: no work in the library$where has the exact words \"$q\".";
+        return $head . ' Only these exact words count: try another form of the word (a plural, another ending, an older '
+            . 'spelling), fewer words, or no filters. If it is still not found, tell the user the library has no such use '
+            . '(or none found); this does not show the term was never used. ' . self::FROM_MEMORY_RULE
+            . self::notesFooter($r->notes);
+    }
+
+    /** One earliest work: its header, writer, when it was printed against the writer's life, the words, links. */
+    private static function traceBlock(array $p, int $n): array
+    {
+        $head = self::passageHeader($p, $n) . self::authorLine($p['work']) . self::churchLine($p['work']);
+        if ($p['original'] ?? false) {
+            $head .= "\nFrom " . self::collectionLabel((string) $p['work']['collection']) . ', a transcribed text: '
+                . ($p['work']['year'] !== null ? 'its year (' . $p['work']['year'] . ') may be the work\'s first edition or '
+                    . 'original rather than this text\'s, and ' : '')
+                . 'its wording, notes and prefaces may be a later editor\'s or translator\'s.';
+        } elseif ($p['after_death'] !== null) {
+            $head .= "\nPrinted " . self::plural((int) $p['after_death'], 'year') . ' after the writer died (' . $p['died']
+                . '): a later edition or a translation, so the wording may be an editor\'s or translator\'s.';
+        } elseif ($p['work']['year'] === null && $p['died'] !== null) {
+            $head .= "\nEdition year unknown; the writer died in " . $p['died'] . '.';
+        }
+        $tail = self::scanLine($p['work']) . self::sourceLine($p['work'])
+            . self::pageLinkLine($p['work'], $p['page_start'] ?? null, (string) $p['excerpt']);
+        return ['head' => $head, 'text' => Text::inert((string) $p['excerpt']), 'tail' => $tail];
+    }
+
+    /** "12 of 950 (1.3%)", "about 1,240 of 2,105 (about 59%)". */
+    private static function traceCount(array $row): string
+    {
+        $about = $row['estimated'] ? 'about ' : '';
+        $share = $row['held'] > 0 ? 100 * $row['using'] / $row['held'] : 0.0;
+        $pct = $row['using'] === 0 ? '0%' : ($share < 0.1 ? 'under 0.1%' : ($share < 10 ? number_format($share, 1) : number_format($share)) . '%');
+        return $about . number_format($row['using']) . ' of ' . number_format($row['held']) . " ($about$pct)"
+            . ($row['estimated'] ? '; ' . number_format($row['found']) . ' of ' . number_format($row['checked'])
+                . ' checked of ' . number_format($row['matched']) . ' that the index matched' : '');
+    }
+
 }

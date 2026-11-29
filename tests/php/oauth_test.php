@@ -367,6 +367,12 @@ function test_paused_accounts_are_refused_with_their_own_message(): void
     [$o, $c] = $with(['members' => [], 'blocked' => []]);
     assert_false($o->isPaused(SUB));
     assert_same(200, bearer($c, $o, 'Bearer ' . token())->status, 'no paused key');
+    // An extra "ok" list (let-in accounts, read only by the office usage report) changes nothing here.
+    [$o, $c] = $with(['members' => [], 'blocked' => [], 'paused' => [SUB], 'ok' => [SUB, 'x']]);
+    assert_true($o->isPaused(SUB));
+    [$o, $c] = $with(['members' => [], 'blocked' => [], 'ok' => [SUB]]);
+    assert_false($o->isPaused(SUB));
+    assert_same(200, bearer($c, $o, 'Bearer ' . token())->status, 'an "ok" list is ignored');
     // A "paused" that isn't a list pauses nobody and does not switch off the block list.
     $before = strlen(col_error_log());
     [$o, $c] = $with(['members' => [], 'blocked' => [SUB], 'paused' => 'oops']);

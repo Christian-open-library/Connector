@@ -869,6 +869,10 @@ function test_writer_traditions(): void
     assert_same(['Congregational'], $w('Congregationalist'));
     assert_same(['Moravian'], $w('Medieval', '', 'Jan Hus'));
     assert_same([], $w('Medieval', '', 'John Wycliffe'));
+    // filed as "Other Christian", counted by name (tradition test 2026-11-28)
+    assert_same(['Moravian'], $w('Other Christian', '', 'Nicolaus Ludwig von Zinzendorf'));
+    assert_same(['Restorationist'], $w('Other Christian', '', 'Alexander Campbell'));
+    assert_same(['Restorationist'], $w('Other Christian', '', 'Barton Warren Stone'));
     foreach (['Other', 'Other Christian', 'Jewish', 'Philosopher', 'Classical', 'Brethren', '', 'Unknown value'] as $t) {
         assert_same([], $w($t), "$t counts for no tradition");
     }

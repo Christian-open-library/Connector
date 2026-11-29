@@ -3,7 +3,7 @@
 Christian-open-library organization) and blocked accounts. Since 2026-11-10 anyone signed in may use the
 connector (oauth.php members_only false) except blocked accounts; the member list stays for later use.
 
-    python3 -I deploy/members.py json           print {"members": [...], "blocked": [...], "paused": [...]} (WorkOS user ids)
+    python3 -I deploy/members.py json           print {"members": [...], "blocked": [...], "paused": [...], "ok": [...]} (WorkOS user ids)
     python3 -I deploy/members.py signups        print the account count and the change since the last day recorded
     python3 -I deploy/members.py list           who signed in: members, others, blocked
     python3 -I deploy/members.py block LOGIN    block a GitHub account or an email address (then: deploy/deploy-office.sh members)
@@ -123,6 +123,16 @@ def _paused():
     return reading.paused_ids()
 
 
+def _ok():
+    """WorkOS ids let in by hand (reading.py's "ok"), [] where reading.py is absent. The connector ignores this
+    key; the office usage report uses it to count real people apart from the owner's and let-in accounts."""
+    try:
+        import reading
+    except ModuleNotFoundError:
+        return []
+    return reading.ok_ids()
+
+
 def dupe_rows():
     """Rows for dupes.py dry-run."""
     return _rows(*_with_ids())
@@ -185,7 +195,7 @@ def main():
         record_signups(len(allowed) + len(others))
         print(json.dumps({'members': sorted(uid for uid, _, _ in allowed),
                           'blocked': sorted(uid for uid, _, _ in banned),
-                          'paused': _paused()}, indent=1))
+                          'paused': _paused(), 'ok': _ok()}, indent=1))
     elif cmd == 'signups':
         print(signup_line() or 'no sign-up history yet')
     elif cmd == 'list':
