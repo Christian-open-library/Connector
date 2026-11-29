@@ -139,6 +139,14 @@ final class OAuth
         return $lists !== null && isset($lists['paused'][$sub]);
     }
 
+    /** True if homebox's "unlimited" list has this account (Matt's own, 2026-11-29): no per-person limits.
+     *  The server-wide limits, the licensed allowance and blocking or pausing still apply. */
+    public function isUnlimited(string $sub): bool
+    {
+        $lists = $this->lists();
+        return $lists !== null && isset($lists['unlimited'][$sub]);
+    }
+
     public function pausedMessage(): string
     {
         return 'This account is paused: it read far more of the library in a short time than study and quotation '
@@ -152,9 +160,9 @@ final class OAuth
         return $lists !== null && isset($lists['members'][$sub]);
     }
 
-    /** {members, blocked, paused} as sets from members.json, or null (with a log line) if missing or unreadable.
-     *  "paused" is optional, and only entries shaped like WorkOS user ids count (the deploy account checks the
-     *  other two lists, not this one); a "paused" that isn't a list is logged and treated as empty. */
+    /** {members, blocked, paused, unlimited} as sets from members.json, or null (with a log line) if missing or
+     *  unreadable. "paused" and "unlimited" are optional, and only entries shaped like WorkOS user ids count (the
+     *  deploy account checks the other two lists, not these); one that isn't a list is logged and treated as empty. */
     private function lists(): ?array
     {
         $path = $this->s['members_file'];
@@ -180,11 +188,16 @@ final class OAuth
                 error_log('col-library-connector: "paused" in the member list at ' . $path . ' is not a list; ignored');
                 $d['paused'] = [];
             }
+            if (!is_array($d['unlimited'] ?? [])) {
+                // A bad "unlimited" lifts nobody's limits and switches off nothing else.
+                error_log('col-library-connector: "unlimited" in the member list at ' . $path . ' is not a list; ignored');
+                $d['unlimited'] = [];
+            }
             $set = static fn (array $l): array => array_fill_keys(array_filter($l, 'is_string'), true);
             $ids = static fn (array $l): array => array_values(array_filter($l,
                 static fn ($x): bool => is_string($x) && preg_match(self::SUB, $x) === 1));
             $cache[$path] = [$mtime, ['members' => $set($d['members']), 'blocked' => $set($d['blocked'] ?? []),
-                'paused' => $set($ids($d['paused'] ?? []))]];
+                'paused' => $set($ids($d['paused'] ?? [])), 'unlimited' => $set($ids($d['unlimited'] ?? []))]];
         }
         return $cache[$path][1];
     }
@@ -201,8 +214,10 @@ final class OAuth
         return ['id' => 'u' . substr(hash('sha256', $sub), 0, 12),
                 'calls_per_day' => (int) ($this->s['calls_per_day'] ?? 500),
                 'calls_per_minute' => (int) ($this->s['calls_per_minute'] ?? 30)]
+            // An unlimited account has no per-person limits and is in no pool (RateLimit::unlimited).
+            + ($this->isUnlimited($sub) ? ['unlimited' => true]
             // Non-members share one "open" pool, capped below the global limits (RateLimit::pool).
-            + ($this->isMember($sub) ? [] : ['pool' => 'open', 'pool_share' => (float) ($this->s['open_share'] ?? 0.8)]);
+                : ($this->isMember($sub) ? [] : ['pool' => 'open', 'pool_share' => (float) ($this->s['open_share'] ?? 0.8)]));
     }
 
     public function notMemberMessage(): string

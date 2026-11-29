@@ -384,4 +384,34 @@ function test_paused_accounts_are_refused_with_their_own_message(): void
     assert_true($o->isPaused(SUB), 'a JSON object of ids still counts its values');
 }
 
+function test_an_unlimited_account_gets_no_per_person_limits_and_no_pool(): void
+{
+    $with = function (array $list): OAuth {
+        $dir = col_tmpdir('oauth');
+        file_put_contents("$dir/members.json", json_encode($list));
+        return new OAuth(['members_only' => false] + settings($dir), $dir,
+            fn (): string => json_encode(['keys' => [keypair('k1')[1]]]), fn (): int => NOW);
+    };
+    $o = $with(['members' => [], 'blocked' => [], 'unlimited' => [SUB, 'not an id']]);
+    assert_true($o->isUnlimited(SUB));
+    assert_false($o->isUnlimited('not an id'));
+    $p = $o->principal(SUB);
+    assert_true($p['unlimited']);
+    assert_false(isset($p['pool']), 'in no pool');
+    assert_same('u' . substr(hash('sha256', SUB), 0, 12), $p['id'], 'still counted under its own id');
+    // Everyone else: as before.
+    $p = $with(['members' => [], 'blocked' => []])->principal(SUB);
+    assert_false(isset($p['unlimited']));
+    assert_same('open', $p['pool']);
+    // Blocked or paused still wins.
+    assert_false($with(['members' => [], 'blocked' => [SUB], 'unlimited' => [SUB]])->allowed(SUB));
+    assert_false($with(['members' => [], 'blocked' => [], 'paused' => [SUB], 'unlimited' => [SUB]])->allowed(SUB));
+    // An "unlimited" that isn't a list lifts nobody's limits and switches off nothing else.
+    $before = strlen(col_error_log());
+    $o = $with(['members' => [], 'blocked' => [SUB], 'unlimited' => 'oops']);
+    assert_false($o->isUnlimited(SUB));
+    assert_false($o->allowed(SUB), 'still blocked');
+    assert_contains('"unlimited" in the member list', substr(col_error_log(), $before));
+}
+
 }

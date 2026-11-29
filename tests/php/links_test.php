@@ -224,6 +224,47 @@ function test_log_names_the_link_id_never_the_key(): void
     assert_same(['la00001', 'owner'], array_column($events, 'link'));
 }
 
+function test_an_unlimited_account_has_no_per_person_limits_but_the_shared_ones_hold(): void
+{
+    $now = 1_800_000_040;
+    $clock = function () use (&$now): int {
+        return $now;
+    };
+    $dir = col_tmpdir('rl');
+    $plain = ['id' => 'uaaaaaaaaaaaa', 'calls_per_day' => 3, 'calls_per_minute' => 2];
+    $free = ['id' => 'ubbbbbbbbbbbb', 'calls_per_day' => 3, 'calls_per_minute' => 2, 'unlimited' => true];
+    $a = new RateLimit($dir, 6, 1000, 1000, null, $clock, $plain, 100, 100, 5);
+    $u = new RateLimit($dir, 6, 1000, 1000, null, $clock, $free, 100, 100, 5);
+    $owner = new RateLimit($dir, 6, 1000, 1000, null, $clock);
+    assert_same(null, $a->takeCall());
+    assert_same(null, $a->takeCall());
+    assert_contains('at most 2 tool calls per minute', $a->takeCall(), 'an ordinary account is still limited');
+    assert_same(null, $u->takeCall());
+    assert_same(null, $u->takeCall());
+    assert_same(null, $u->takeCall(), 'past its per-minute number');
+    assert_same(null, $u->takeCall(), 'and past its per-day number');
+    assert_contains('this library answers at most 6 tool calls per minute', $u->takeCall(), 'the shared limit holds');
+    $db = new \PDO("sqlite:$dir/state.sqlite");
+    assert_same(4, (int) $db->query("SELECT value FROM counters WHERE name = 'link_day:ubbbbbbbbbbbb'")->fetchColumn(),
+        'its calls are still counted under its id');
+    // Reading: 5 passages a day for an ordinary account, no number for the unlimited one; both are counted.
+    $a->countRead(5);
+    assert_contains('Daily reading limit reached', (string) $a->readRefusal());
+    $u->countRead(50);
+    assert_same(null, $u->readRefusal());
+    assert_same(55, $owner->readingReport()['read'][6]);
+    assert_same(['uaaaaaaaaaaaa'], array_keys((array) $owner->readingReport()['capped']), 'only the ordinary one is marked');
+    // Re-ranking: no personal allowance (100 here), only the shared budget (1,000).
+    assert_true($u->reserveVoyage(600));
+    assert_true($u->voyageAllowed(300));
+    assert_false($a->reserveVoyage(101));
+    assert_same('person', $a->lastRefusal);
+    assert_false($u->reserveVoyage(401), 'the shared budget still applies');
+    assert_same('shared', $u->lastRefusal);
+    // Licensed passages keep their per-person number (a permission term).
+    assert_same(100, $u->takeLicensed(150));
+}
+
 
 function test_a_person_gets_a_fixed_daily_allowance(): void
 {

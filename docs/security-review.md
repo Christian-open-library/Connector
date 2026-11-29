@@ -1,6 +1,6 @@
 # Security reviews
 
-*Newest first: 24 November 2026 (a closer look at heavy accounts); 23 November 2026 (which search settings missed); 22 November 2026 (password sign-in and a 12-month log limit); 20 November 2026, later (the tradition filter and Bible-verse order); 20 November 2026 (search fixes after a round of testing); 19 November 2026, later (a church's own documents first); 19 November 2026 (a daily reading limit); 16 November 2026 (the Browse page's search in the books, and before it the library search on the website); 14 November 2026 (the quotation checker on the
+*Newest first: 29 November 2026 (no per-person limits for the founder's account); 24 November 2026 (a closer look at heavy accounts); 23 November 2026 (which search settings missed); 22 November 2026 (password sign-in and a 12-month log limit); 20 November 2026, later (the tradition filter and Bible-verse order); 20 November 2026 (search fixes after a round of testing); 19 November 2026, later (a church's own documents first); 19 November 2026 (a daily reading limit); 16 November 2026 (the Browse page's search in the books, and before it the library search on the website); 14 November 2026 (the quotation checker on the
 website; everything changed since 10 November)
 and 10 November 2026 (the whole connector). An earlier review of the first version ran on 8–9 November. All were carried out with Claude,
 Anthropic's AI; none was an outside audit.*
@@ -15,6 +15,22 @@ Anthropic's AI; none was an outside audit.*
   bodies that own them (limited per search and per person). It keeps no copy of your conversations or
   documents and doesn't log what you search for. Sign-in accounts are held by WorkOS. Details:
   [what happens to your question](https://christianopenlibrary.org/privacy.html).
+
+## 29 November 2026: no per-person limits for the founder's account
+
+Each signed-in account has its own daily limits: tool calls a day and a minute, passages read in full, and
+re-ranked searches. Matt runs large checks of his own notes against the library, and his account kept hitting
+those limits. Now an account on a private list kept on the library's own computers (at present only Matt's) has
+no per-person limits. The library-wide limits still apply to it, along with the limit on documents shown by
+permission. It can still be blocked or paused like any other account, and its use is still counted under
+its own ID.
+
+| Question checked | Answer |
+|---|---|
+| Can someone put their own account on the list? | No. The list is kept off the server and sent to it with the member list. A request can't change it. |
+| What if the list is broken? | Nobody's limits are lifted, and the block and pause lists still work. Tests cover this. |
+| Can one account now spend without bound? | No. The library's daily spending limit and its call limits still hold for everyone together. |
+| Does it change what is logged? | No. |
 
 ## 24 November 2026: a closer look at heavy accounts
 

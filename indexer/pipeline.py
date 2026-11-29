@@ -294,14 +294,98 @@ def nightly(max_dollars: float):
     step('done')
 
 
+# The build the nightly replaces is moved here (a rollback copy) on the big photos disk, not the system SSD;
+# the newest KEEP_OLD_BUILDS stay. Tests must patch this as well as BUILDS.
+OLD_BUILDS = Path(os.environ.get('COL_OLD_BUILDS', '/mnt/photos/library-work/old-builds'))
+KEEP_OLD_BUILDS = 2
+OLD_BUILDS_SPARE = 50 * 2**30      # leave this much free on the photos disk after a move
+
+
+def is_build_name(name: str) -> bool:
+    return len(name) == 15 and name[8] == '-' and (name[:8] + name[9:]).isdigit()
+
+
+def photos_disk_there() -> bool:
+    """OLD_BUILDS's folder is on another disk than BUILDS: not the empty mount point on the system disk when the
+    photos disk is unplugged."""
+    try:
+        return os.stat(OLD_BUILDS.parent).st_dev != os.stat(BUILDS).st_dev
+    except OSError:
+        return False
+
+
+def old_builds_disk_ok(size: int) -> bool:
+    """The photos disk is there with room for size bytes and OLD_BUILDS_SPARE to spare."""
+    return photos_disk_there() and shutil.disk_usage(OLD_BUILDS.parent).free > size + OLD_BUILDS_SPARE
+
+
+def move_to_old_builds(name: str) -> bool:
+    """Copy build name into OLD_BUILDS (by way of NAME.partial), then delete it from BUILDS. False, with nothing
+    left behind in OLD_BUILDS and the build still in BUILDS, if the photos disk isn't there or the copy fails."""
+    src = BUILDS / name
+    size = sum(f.stat().st_size for f in src.rglob('*') if f.is_file() and not f.is_symlink())
+    if not old_builds_disk_ok(size):
+        print(f'photos disk not mounted or short of space: {name} is not kept')
+        return False
+    OLD_BUILDS.mkdir(exist_ok=True)
+    part, dest = OLD_BUILDS / (name + '.partial'), OLD_BUILDS / name
+    subprocess.run(['rm', '-rf', '--', str(part)], check=True)
+    if subprocess.run(['cp', '-a', '--', str(src), str(part)]).returncode != 0:
+        subprocess.run(['rm', '-rf', '--', str(part)])
+        print(f'copying {name} to {OLD_BUILDS} failed: it is not kept')
+        return False
+    subprocess.run(['rm', '-rf', '--', str(dest)], check=True)
+    os.replace(part, dest)
+    subprocess.run(['rm', '-rf', '--', str(src)], check=True)
+    print(f'moved old build {name} to {OLD_BUILDS}')
+    return True
+
+
+def trim_old_builds():
+    """Keep the newest KEEP_OLD_BUILDS builds in OLD_BUILDS; delete older ones and copies a crash left half done.
+    Touches only folders named like builds (other files there are left alone)."""
+    if not OLD_BUILDS.is_dir() or not photos_disk_there():
+        return
+    olds = sorted(p.name for p in OLD_BUILDS.iterdir()
+                  if p.is_dir() and not p.is_symlink() and is_build_name(p.name))
+    halves = [p.name for p in OLD_BUILDS.iterdir()
+              if p.is_dir() and not p.is_symlink() and p.name.endswith('.partial') and is_build_name(p.name[:-8])]
+    for name in olds[:-KEEP_OLD_BUILDS] + halves:
+        print(f'deleting old build {name} from {OLD_BUILDS}')
+        subprocess.run(['rm', '-rf', '--', str(OLD_BUILDS / name)], check=True)
+
+
 def prune_builds(keep):
-    """Delete old full builds: keep the ones named in keep and the newest other one. Skips the
-    LATEST* symlinks and sample builds (LATEST-sample is the local test setup)."""
-    olds = sorted(p for p in BUILDS.iterdir()
-                  if p.is_dir() and not p.is_symlink() and p.name not in keep and 'sample' not in p.name)
-    for old in olds[:-1]:
-        print(f'deleting old build {old.name}')
-        subprocess.run(['rm', '-rf', '--', str(old)], check=True)
+    """Leave exactly one full build on the system disk: the one named in keep (the deployed build) if
+    it is there, otherwise LATEST's, otherwise the newest. The newest of the others is moved to OLD_BUILDS
+    on the photos disk (or deleted if that disk isn't there or is short of space); the rest are deleted.
+    No spare is kept on the SSD: on 2026-11-29 two 16 GB builds and the embedding cache left / at 97%, too
+    little for the next build. Never deletes the last full build. Sample builds and LATEST-sample (the local
+    test setup) are left alone. If LATEST pointed at a removed build, it is pointed at the one that stays,
+    so the recall tests never find it dangling."""
+    fulls = sorted(p.name for p in BUILDS.iterdir()
+                   if p.is_dir() and not p.is_symlink() and 'sample' not in p.name)
+    if not fulls:
+        return
+    latest = BUILDS / 'LATEST'
+    target = Path(os.readlink(latest)).name if latest.is_symlink() else None
+    stay = (next((n for n in fulls if n in keep), None)
+            or (target if target in fulls else None)
+            or fulls[-1])
+    others = [n for n in fulls if n != stay]
+    for name in others:
+        if name == others[-1] and move_to_old_builds(name):
+            continue
+        print(f'deleting old build {name}')
+        subprocess.run(['rm', '-rf', '--', str(BUILDS / name)], check=True)
+    if latest.is_symlink() and target != stay:
+        tmp = latest.with_name('LATEST.tmp')
+        if tmp.is_symlink() or tmp.exists():
+            tmp.unlink()
+        tmp.symlink_to(stay)
+        os.replace(tmp, latest)
+        print(f'LATEST now points at {stay}')
+    trim_old_builds()
 
 
 def main(argv=None):

@@ -12,7 +12,9 @@
  * than a fifth of the shared budget. So one person cannot switch off meaning search for everyone
  * (THREAT-MODEL.md, T1), and the shared budget is spread over many people (2026-11-13). Only re-ranking
  * (the costly step) is refused at the person's limit: query embeddings cost a few tokens, so meaning
- * search keeps working for them, without re-ranking, until 00:00 UTC.
+ * search keeps working for them, without re-ranking, until 00:00 UTC. A signed-in account on homebox's
+ * "unlimited" list (Matt's own, 2026-11-29) is counted the same way but never refused by its per-person call,
+ * reading or re-ranking limits; the shared limits and the licensed allowance still hold.
  *
  * A person also has a daily count of passages from documents used by permission (link_licensed:<id>,
  * takeLicensed; src/Licensed.php), and of passages read_passage and exact-mode search gave them in full
@@ -105,7 +107,7 @@ final class RateLimit
             return $this->write(function (\PDO $db) use ($now, $minute, $day): ?string {
                 $perMinute = $this->value($db, self::CALLS_MINUTE, $minute);
                 $perDay = $this->value($db, self::CALLS_DAY, $day);
-                if ($this->link !== null) {
+                if ($this->link !== null && !$this->unlimited()) {
                     $max = $this->link['calls_per_minute'];
                     if ($this->value($db, 'link_minute:' . $this->link['id'], $minute) >= $max) {
                         $wait = 60 - $now % 60;
@@ -313,7 +315,7 @@ final class RateLimit
      */
     public function readRefusal(string $what = self::READ_TOOL): ?string
     {
-        if ($this->link === null) {
+        if ($this->link === null || $this->unlimited()) {
             return null;
         }
         $now = $this->now();
@@ -411,7 +413,7 @@ final class RateLimit
             $db = $this->db();
             $day = intdiv($this->now(), 86400);
             $estimate = max(0, $estimatedTokens);
-            if ($this->link !== null
+            if ($this->link !== null && !$this->unlimited()
                 && $this->value($db, $this->linkVoyageName(), $day) + $estimate > $this->linkVoyageMax()) {
                 return false;
             }
@@ -448,7 +450,7 @@ final class RateLimit
                     $this->lastRefusal = 'shared';
                     return false;
                 }
-                if ($this->link !== null && $personLimit) {
+                if ($this->link !== null && $personLimit && !$this->unlimited()) {
                     if ($this->value($db, $this->linkVoyageName(), $day) + $estimate > $this->linkVoyageMax()) {
                         $this->lastRefusal = 'person';
                         return false;
@@ -596,6 +598,16 @@ final class RateLimit
         }
         $share = (float) ($this->link['pool_share'] ?? 0.8);
         return [$name, max(0.0, min(1.0, $share))];
+    }
+
+    /**
+     * True for a signed-in account on homebox's "unlimited" list (OAuth::principal): its calls, passages and
+     * re-ranking are still counted under its id, but no per-person limit refuses it. The server-wide limits
+     * and the licensed allowance still apply.
+     */
+    private function unlimited(): bool
+    {
+        return ($this->link['unlimited'] ?? false) === true;
     }
 
     private function linkVoyageName(): string
