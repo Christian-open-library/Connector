@@ -181,5 +181,61 @@ class Prune(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (self.old / '20261128-032457').iterdir()), ['library.sqlite'])
 
 
+
+
+class DiskRoom(unittest.TestCase):
+    """Before building, the nightly stops (and says why) when / can't hold another build plus DISK_FLOOR, and
+    sends one note a week when it is getting close (2026-11-30)."""
+    GB = 10**9
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.builds = Path(self.tmp.name) / 'build'
+        (self.builds / '20261130-063103').mkdir(parents=True)
+        (self.builds / '20261130-063103' / 'library.sqlite').write_bytes(b'x' * 1000)   # the build that stays
+        (self.builds / '20261108-145143-sample').mkdir()
+        (self.builds / '20261108-145143-sample' / 'big').write_bytes(b'x' * 5000)      # samples don't count
+        self.note = Path(self.tmp.name) / 'disk-note'
+        self.sent = []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def room(self, free, now=1_000_000_000.0):
+        usage = mock.Mock(return_value=mock.Mock(free=free))
+        with mock.patch.object(pipeline, 'BUILDS', self.builds), mock.patch.object(pipeline, 'DISK_NOTE', self.note), \
+                mock.patch.object(pipeline, 'DISK_FLOOR', 400), mock.patch.object(pipeline, 'DISK_WARN', 300), \
+                mock.patch.object(pipeline.shutil, 'disk_usage', usage), \
+                mock.patch.object(pipeline.injection, 'notify', lambda t, b: self.sent.append((t, b))), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            pipeline.disk_room(now=now)
+        return out.getvalue()
+
+    def test_plenty_of_room_says_nothing(self):
+        out = self.room(free=1250 + 400 + 300)        # need 1000 x 1.25, floor 400, 300 to spare = no note
+        self.assertIn('system disk:', out)
+        self.assertEqual(self.sent, [])
+
+    def test_too_full_stops_before_building_and_says_why(self):
+        with self.assertRaises(SystemExit) as stop:
+            self.room(free=1250 + 399)
+        self.assertIn('too full', str(stop.exception))
+        self.assertEqual([t for t, _ in self.sent], ['Library nightly: system disk too full'])
+
+    def test_getting_close_notes_once_a_week(self):
+        self.room(free=1250 + 400 + 100)
+        self.room(free=1250 + 400 + 100, now=1_000_000_000.0 + 6 * 86400)
+        self.assertEqual(len(self.sent), 1)
+        self.room(free=1250 + 400 + 100, now=1_000_000_000.0 + 8 * 86400)
+        self.assertEqual(len(self.sent), 2)
+        self.assertIn('getting full', self.sent[0][0])
+
+    def test_no_build_yet_needs_only_the_floor(self):
+        import shutil
+        shutil.rmtree(self.builds / '20261130-063103')
+        self.room(free=400 + 300)
+        self.assertEqual(self.sent, [])
+
+
 if __name__ == '__main__':
     unittest.main()

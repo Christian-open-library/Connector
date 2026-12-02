@@ -19,7 +19,7 @@ import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import build_db, corpus, embed, injection, ivf, references
+from . import build_db, buildcheck, corpus, embed, injection, ivf, references
 from .modernize import DATA, build_lexicon
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,7 +33,11 @@ DEPLOYED = DATA / 'deployed-office.json'   # written by deploy/deploy-office.sh
 
 def step(what: str) -> None:
     """A timestamped line in the update log, so each step's time can be read off it."""
-    print(f'--- {datetime.now().strftime("%H:%M:%S")} {what}', flush=True)
+    try:        # free space on the system disk at each step, so a build's peak can be read off the log
+        room = f' ({shutil.disk_usage(BUILDS).free / 1e9:.1f} GB free on /)'
+    except OSError:
+        room = ''
+    print(f'--- {datetime.now().strftime("%H:%M:%S")} {what}{room}', flush=True)
 
 
 def verify(build_dir: Path) -> dict:
@@ -284,14 +288,79 @@ def nightly(max_dollars: float):
     # Before building too: a run that stops before the deploy (the injection check, the spend cap)
     # never reaches the prune below, and unpruned builds filled the system disk on 2026-11-14.
     prune_builds(keep={last.get('build')})
+    disk_room()
     out = build(sample=0, fake=False, max_dollars=max_dollars, processes=3, licensed=licensed)
+    # Works that lost parts or text, repo books no catalog row reaches, and losses since the last build
+    # (indexer/buildcheck.py). Warnings only, plus a digest alert for new ones: a deliberate removal must not
+    # stop the nightly.
+    step('build check')
+    try:
+        previous = BUILDS / last['build'] if last.get('build') else None
+        buildcheck.run(out, REPO, previous, set(injection.load_held()), DATA / 'logs')
+    except Exception as e:      # noqa: BLE001 (a broken check never stops the deploy)
+        print(f'warning: build check could not run ({type(e).__name__}: {str(e)[:200]})', file=sys.stderr, flush=True)
     # The office server (mcp.christianopenlibrary.org).
     step('deploy to the office server')
     subprocess.run(['bash', str(ROOT / 'deploy/deploy-office.sh'), 'build', str(out)], check=True)
     # Again, so tonight's embedding cost is on the public cost card (deploy/funding.py) by morning.
     subprocess.run(['bash', str(ROOT / 'deploy/deploy-office.sh'), 'members'], capture_output=True, text=True)
     prune_builds(keep={out.name})
+    step('public catalog')
+    propose_catalog(REPO, ORG_REPO)
     step('done')
+
+
+# The organization's public profile repo (Christian-open-library/.github): its catalog.csv lists every work.
+# Refreshed by hand until 2026-11-30, it went 4,700 works stale. Matt chose (11-30): the nightly opens a pull
+# request when the list changed, and he merges it.
+ORG_REPO = Path(os.environ.get('COL_ORG_REPO', str(Path.home() / 'library-work/front-door')))
+ORG_SLUG = 'Christian-open-library/.github'
+
+
+def propose_catalog(repo: Path, org: Path, gh: str = 'gh') -> str | None:
+    """After a deploy: when the books repo's catalog.csv differs from the org repo's, push it on a dated branch
+    and open a pull request (closing an older open one it replaces). Never stops the nightly: a missing clone,
+    one off main or with unsaved work (a session's), or a failed push is a warning. Returns the PR link or None."""
+    def git(*a):
+        return subprocess.run(['git', '-C', str(org), *a], capture_output=True, text=True, check=True,
+                              timeout=300).stdout.strip()
+    branch = 'catalog-refresh-' + datetime.now().strftime('%Y%m%d')
+    switched = False
+    try:
+        if not (org / '.git').exists():
+            raise RuntimeError(f'no clone at {org}')
+        if git('rev-parse', '--abbrev-ref', 'HEAD') != 'main' or git('status', '--porcelain'):
+            raise RuntimeError(f'{org} is off main or has unsaved changes')
+        git('pull', '-q', '--ff-only', 'origin', 'main')
+        if (repo / 'catalog.csv').read_bytes() == (org / 'catalog.csv').read_bytes():
+            print('public catalog: unchanged', flush=True)
+            return None
+        with open(repo / 'catalog.csv', newline='', encoding='utf-8') as fh:
+            n = sum(1 for _ in fh) - 1
+        git('switch', '-q', '-C', branch)
+        switched = True
+        shutil.copyfile(repo / 'catalog.csv', org / 'catalog.csv')
+        git('add', 'catalog.csv')
+        git('commit', '-q', '-m', f'Refresh the public catalog: {n:,} works')
+        git('push', '-q', '-u', 'origin', branch)
+        run = lambda *a: subprocess.run([gh, *a, '-R', ORG_SLUG], capture_output=True, text=True,  # noqa: E731
+                                        check=True, timeout=120).stdout.strip()
+        old = [b for b in run('pr', 'list', '--state', 'open', '--json', 'headRefName', '-q',
+                              '.[].headRefName').split() if b.startswith('catalog-refresh-') and b != branch]
+        url = run('pr', 'create', '--base', 'main', '--head', branch,
+                  '--title', f'Refresh the public catalog ({n:,} works)',
+                  '--body', 'Made by the nightly after the books changed. It copies the books repo\'s catalog.csv.')
+        for b in old:
+            run('pr', 'close', b, '--comment', f'Replaced by {url}', '--delete-branch')
+        print(f'public catalog: pull request {url}', flush=True)
+        return url
+    except Exception as e:      # noqa: BLE001 (the catalog never stops the nightly)
+        msg = e.stderr.strip()[:200] if isinstance(e, subprocess.CalledProcessError) and e.stderr else str(e)[:200]
+        print(f'warning: public catalog not proposed ({type(e).__name__}: {msg})', file=sys.stderr, flush=True)
+        return None
+    finally:
+        if switched:
+            subprocess.run(['git', '-C', str(org), 'switch', '-q', '-f', 'main'], capture_output=True)
 
 
 # The build the nightly replaces is moved here (a rollback copy) on the big photos disk, not the system SSD;
@@ -319,11 +388,50 @@ def old_builds_disk_ok(size: int) -> bool:
     return photos_disk_there() and shutil.disk_usage(OLD_BUILDS.parent).free > size + OLD_BUILDS_SPARE
 
 
+def tree_size(path: Path) -> int:
+    return sum(f.stat().st_size for f in path.rglob('*') if f.is_file() and not f.is_symlink())
+
+
+# Room on the system disk, checked before each build (2026-11-30). Builds grew from ~9 GB (11-14) to 16 GB (11-30),
+# and twice in a month a build filled / part way through, which also endangers homebox's other services. The build
+# that stays (prune_builds leaves one) shows how big tonight's will be.
+DISK_FLOOR = 10 * 10**9      # always left free on / for homebox's other services, even at a build's peak
+BUILD_GROWTH = 1.25         # tonight's build next to the one that stays: new books, the vector index's scratch files
+DISK_WARN = 10 * 10**9       # a digest note when less than this would be left beyond the floor
+DISK_NOTE = DATA / 'local-state' / 'disk-note'      # when that note last went: at most one a week
+
+
+def disk_room(now: float | None = None) -> None:
+    """Stops the nightly (SystemExit, so it fails and Matt is alerted) before building when / can't hold another
+    build and keep DISK_FLOOR free; queues one digest note a week when it is getting close."""
+    fulls = [p for p in BUILDS.iterdir() if p.is_dir() and not p.is_symlink() and 'sample' not in p.name]
+    need = int(max((tree_size(p) for p in fulls), default=0) * BUILD_GROWTH)
+    free = shutil.disk_usage(BUILDS).free
+    left = free - need - DISK_FLOOR
+    gb = lambda n: f'{n / 1e9:.0f} GB'      # noqa: E731
+    print(f'system disk: {gb(free)} free, tonight\'s build needs about {gb(need)}, {gb(DISK_FLOOR)} kept free for '
+          f'the other services: {gb(left)} to spare', flush=True)
+    if left < 0:
+        msg = (f"The homebox system disk is too full for tonight's library build: {gb(free)} free, the build needs "
+               f'about {gb(need)} and {gb(DISK_FLOOR)} must stay free. Nothing was built; the library stays on '
+               'the current version. Ask Claude to make room on the system disk.')
+        injection.notify('Library nightly: system disk too full', msg)
+        raise SystemExit(msg)
+    now = now if now is not None else datetime.now().timestamp()
+    if left < DISK_WARN and (not DISK_NOTE.exists() or now - DISK_NOTE.stat().st_mtime > 7 * 86400):
+        injection.notify('Library nightly: system disk getting full',
+                         f"Tonight's build fits, but only {gb(left)} beyond the {gb(DISK_FLOOR)} kept free. As books "
+                         'are added it will stop fitting. Ask Claude to make room on the system disk.')
+        DISK_NOTE.parent.mkdir(parents=True, exist_ok=True)
+        DISK_NOTE.touch()
+        os.utime(DISK_NOTE, (now, now))
+
+
 def move_to_old_builds(name: str) -> bool:
     """Copy build name into OLD_BUILDS (by way of NAME.partial), then delete it from BUILDS. False, with nothing
     left behind in OLD_BUILDS and the build still in BUILDS, if the photos disk isn't there or the copy fails."""
     src = BUILDS / name
-    size = sum(f.stat().st_size for f in src.rglob('*') if f.is_file() and not f.is_symlink())
+    size = tree_size(src)
     if not old_builds_disk_ok(size):
         print(f'photos disk not mounted or short of space: {name} is not kept')
         return False

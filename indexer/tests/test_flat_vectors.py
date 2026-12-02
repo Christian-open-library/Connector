@@ -77,5 +77,24 @@ class FlatStore(unittest.TestCase):
         self.assertEqual(X[7].tobytes(), self.vecs[self.keys[7]])
 
 
+class CachePages(unittest.TestCase):
+    """A new cache uses 16 KB pages, so a 512-dim float16 row fits in its page (no overflow page per row)."""
+
+    def test_new_cache_is_compact(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = embed.open_cache(Path(d) / 'emb.sqlite')
+            self.assertEqual(db.execute('PRAGMA page_size').fetchone()[0], 16384)
+            rows = [(hashlib.sha1(str(i).encode()).hexdigest(), os.urandom(1024)) for i in range(2000)]
+            db.executemany('INSERT INTO vec VALUES (?,?)', rows)
+            db.commit()
+            db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+            size = db.execute('PRAGMA page_count').fetchone()[0] * 16384
+            db.close()
+            self.assertLess(size / len(rows), 1600)            # 4 KB pages gave ~4,600 bytes a row
+            again = embed.open_cache(Path(d) / 'emb.sqlite')
+            self.assertEqual(again.execute('SELECT count(*) FROM vec').fetchone()[0], 2000)
+            again.close()
+
+
 if __name__ == '__main__':
     unittest.main()

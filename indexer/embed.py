@@ -41,6 +41,10 @@ def cache_key(model: str, dims: int, text: str) -> str:
 def open_cache(path: Path = CACHE) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path, check_same_thread=False, timeout=60)
+    # 16 KB pages for a new cache (ignored for an existing one): with the default 4 KB, a 1,064-byte row is too big
+    # for a page cell in a WITHOUT ROWID table and spills into an overflow page of its own, so the cache took
+    # 4.6 KB per row (33 GB for 7.1M rows on 2026-11-30; 8.35 GB at 16 KB).
+    db.execute('PRAGMA page_size=16384')
     db.execute('PRAGMA journal_mode=WAL')
     db.execute('CREATE TABLE IF NOT EXISTS vec(key TEXT PRIMARY KEY, v BLOB NOT NULL) WITHOUT ROWID')
     return db

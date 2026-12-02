@@ -10,7 +10,8 @@
 # A work with a new hit in the injection check is left out and the rest goes live (indexer/injection.py).
 # Around it:
 #  - a lock (data/update.lock): one run at a time; a run that finds the lock held exits quietly;
-#  - low CPU and disk priority, and a time limit of 6 hours;
+#  - low CPU and disk priority, and a time limit of 12 hours (a nightly after an indexer code change rebuilds every
+#    work: ~6.5 h, ~9.6 h with a big book batch and a held-back work; 6 h cut off the 11-28 and 11-30 runs);
 #  - a log per day, data/logs/update-YYYYMMDD.log (appended), of which the newest 14 are kept.
 # It prints nothing when the update succeeds or there was nothing to do; on failure it prints one
 # line to stderr (cron mails it, if mail is set up). Exit status: the pipeline's.
@@ -20,7 +21,7 @@ umask 077
 PROJECT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 LOGS="$PROJECT/data/logs"
 KEEP_LOGS=14
-TIME_LIMIT=6h
+TIME_LIMIT=12h
 
 mkdir -p "$LOGS"
 LOG="$LOGS/update-$(date +%Y%m%d).log"
