@@ -262,6 +262,31 @@ final class Filters
                 break;
             }
         }
+        if ($names === [] && $ambiguous === [] && $key !== '') {
+            $fit = self::fittingNames($works, $author);
+            // Joint names ("A. A. Hodge and B. B. Warfield") come along with the one writer they share.
+            $solo = array_values(array_filter($fit, static fn (string $n): bool => !preg_match('/ and | & /', $n)));
+            if ($solo !== []) {
+                // A joint name only when it holds one of the solo names whole ("... and B. B. Warfield").
+                $fit = array_values(array_filter($fit, static function (string $n) use ($solo): bool {
+                    foreach ($solo as $o) {
+                        if (str_contains(' ' . Text::looseKey($n) . ' ', ' ' . Text::looseKey($o) . ' ')) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }));
+            }
+            if ($fit !== [] && ($solo !== [] ? self::oneWriter($solo, $store->sameWriter()) : count($fit) === 1)) {
+                $keys = array_map(static fn (string $n): string => '=' . Text::looseKey($n), $fit);
+                $names = array_fill_keys($fit, true);
+                $notes[] = 'Author "' . Text::echo($author, 60) . '" matched as ' . implode(', ', array_map(
+                    static fn (string $n): string => '"' . Text::inert(Text::oneLine($n, 80)) . '"', array_slice($fit, 0, 5)))
+                    . ': the library files this writer under that name.';
+            } elseif (count($fit) > 1) {
+                $ambiguous = array_slice($solo !== [] ? $solo : $fit, 0, 12);
+            }
+        }
         $more = [];
         $same = $store->sameWriter();
         foreach (array_keys($names) as $name) {
@@ -284,15 +309,179 @@ final class Filters
         return ['keys' => $keys, 'notes' => $notes, 'ambiguous' => $ambiguous];
     }
 
-    /** Names that are one person's: the same first and last word ("Charles Spurgeon", "Charles H. Spurgeon"). */
-    private static function oneWriter(array $names): bool
+    /**
+     * Names that are one person's: the same first and last word ("Charles Spurgeon", "Charles H. Spurgeon"), or,
+     * given Store::sameWriter, names filed as the same writer with the same dates ("Ulrich Zwingli", "Huldreich Zwingli").
+     * @param list<string> $names  @param array<string,list<string>>|null $same
+     */
+    private static function oneWriter(array $names, ?array $same = null): bool
     {
         $ends = [];
         foreach ($names as $n) {
             $w = explode(' ', Text::looseKey($n));
             $ends[$w[0] . ' ' . end($w)] = true;
         }
-        return count($ends) === 1;
+        if (count($ends) === 1) {
+            return true;
+        }
+        if ($same === null || $names === []) {
+            return false;
+        }
+        $first = (string) $names[0];
+        foreach (array_slice($names, 1) as $n) {
+            if (!in_array($n, $same[$first] ?? [], true)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Small words inside names that one spelling has and another leaves out ("Thomas a Kempis", "Théodore de Bèze"). */
+    private const NAME_PARTICLES = ['a', 'de', 'du', 'des', 'da', 'di', 'van', 'von', 'der', 'den', 'ten', 'la', 'le'];
+
+    /**
+     * Writers whose filed name fits a name that matched nobody as given, word by word: "C. H. Spurgeon" (Charles
+     * Spurgeon), "Arthur W. Pink" (A. W. Pink), "Charles Finney" (Charles G. Finney), "Robert L. Dabney" (Robert
+     * Lewis Dabney), "Philip Melanchthon" (Philipp Melanchthon), "Theodore Beza" (Théodore de Bèze), "M'Cheyne"
+     * (McCheyne), "C. F. Keil" (Carl Friedrich Keil and Franz Delitzsch). The surnames must agree (one letter may
+     * differ in a surname of four or more letters, as in Sibbs and Sibbes), and the first names too: the same word,
+     * an initial of it, or a near spelling (givenFits). A filed name may have more or fewer middle names. Each
+     * person of a joint name ("X and Y") is compared, and "Keil and Delitzsch" asks for both surnames.
+     * @param array<int,array> $works  @return list<string> filed names, most works first
+     */
+    public static function fittingNames(array $works, string $author): array
+    {
+        $asked = self::nameWords(str_replace('&', ' and ', (string) preg_replace("/\\bM['’‘]\\s?(?=\\p{L})/iu", 'Mc', $author)));
+        if ($asked === []) {
+            return [];
+        }
+        $people = self::splitPeople($asked);
+        if ($people === []) {
+            return [];
+        }
+        $fit = [];    // filed name => works
+        $seen = [];   // filed names compared
+        foreach ($works as $w) {
+            $name = (string) $w['author'];
+            if (isset($fit[$name])) {
+                $fit[$name]++;
+                continue;
+            }
+            if ($name === '' || isset($seen[$name])) {
+                continue;
+            }
+            $seen[$name] = true;
+            $filed = self::splitPeople(self::nameWords(str_replace('&', ' and ', $name)));
+            foreach ($people as $p) {
+                $one = false;
+                foreach ($filed as $f) {
+                    if (self::personFits($p, $f)) {
+                        $one = true;
+                        break;
+                    }
+                }
+                if (!$one) {
+                    continue 2;
+                }
+            }
+            $fit[$name] = 1;
+        }
+        arsort($fit);
+        return array_map('strval', array_keys($fit));
+    }
+
+    /** Loose name words without titles in front, "of ..." after, or particles. @return list<string> */
+    private static function nameWords(string $name): array
+    {
+        $words = array_values(array_filter(explode(' ', Text::looseKey($name)), 'strlen'));
+        while (count($words) > 1 && strlen($words[0]) > 1 && in_array($words[0], self::NAME_TITLES, true)) {
+            array_shift($words);
+        }
+        $of = array_search('of', $words, true);
+        if ($of !== false && $of > 0) {
+            $words = array_slice($words, 0, (int) $of);
+        }
+        $words = array_values(array_filter($words, static fn (string $w): bool
+            => !in_array($w, ['ed', 'eds', 'editor', 'trans', 'tr'], true)));
+        // A particle inside a name only: the "A." of "A. W. Pink" is an initial.
+        $last = count($words) - 1;
+        return array_values(array_filter($words, static fn (string $w, int $i): bool
+            => $i === 0 || $i === $last || !in_array($w, self::NAME_PARTICLES, true), ARRAY_FILTER_USE_BOTH));
+    }
+
+    /** @param list<string> $words @return list<list<string>> one word list per person ("x and y", "x & y") */
+    private static function splitPeople(array $words): array
+    {
+        $out = [[]];
+        foreach ($words as $w) {
+            if ($w === 'and') {
+                $out[] = [];
+            } else {
+                $out[count($out) - 1][] = $w;
+            }
+        }
+        return array_values(array_filter($out, static fn (array $p): bool => $p !== []));
+    }
+
+    /**
+     * True when an asked person ("c h spurgeon") fits a filed one ("charles spurgeon").
+     * @param list<string> $asked  @param list<string> $filed
+     */
+    private static function personFits(array $asked, array $filed): bool
+    {
+        $a = array_pop($asked);
+        $f = array_pop($filed);
+        if ($a === null || $f === null) {
+            return false;
+        }
+        if ($asked === []) {
+            return $a === $f;   // a surname alone ("M'Cheyne"): exact; several writers stay an error (oneWriter)
+        }
+        if ($filed === []) {
+            return false;   // "Samuel Bernard" is not "Bernard of Clairvaux"
+        }
+        // One letter off in a surname (Sibbs/Sibbes, Turretine/Turretin) only in long surnames, or in five letters
+        // when the first names are the same word: "John Bell" is not John Ball, nor "T. Hooper" Thomas Hooker.
+        $sameFirst = strlen($asked[0]) > 1 && $asked[0] === $filed[0];
+        if ($a !== $f && !self::nearWord($a, $f, $sameFirst ? 5 : 7)) {
+            return false;
+        }
+        // The first names must fit; the rest of the shorter list must fit the longer one's, in order.
+        [$short, $long] = count($asked) <= count($filed) ? [$asked, $filed] : [$filed, $asked];
+        if (!self::givenFits($short[0], $long[0])) {
+            return false;
+        }
+        $j = 1;
+        foreach (array_slice($short, 1) as $s) {
+            while ($j < count($long) && !self::givenFits($s, $long[$j])) {
+                $j++;
+            }
+            if ($j >= count($long)) {
+                return false;
+            }
+            $j++;
+        }
+        return true;
+    }
+
+    /** A given name and an initial of it ("c", "charles"), the same word, or a near spelling ("philip", "philipp"). */
+    private static function givenFits(string $x, string $y): bool
+    {
+        if ($x === $y) {
+            return true;
+        }
+        if (strlen($x) === 1 || strlen($y) === 1) {
+            return $x[0] === $y[0];
+        }
+        return self::nearWord($x, $y, 5);
+    }
+
+    /** Same first letter and one letter off (two in words of eight or more), for words of at least $min letters. */
+    private static function nearWord(string $x, string $y, int $min): bool
+    {
+        $len = min(strlen($x), strlen($y));
+        return $len >= $min && $x[0] === $y[0] && abs(strlen($x) - strlen($y)) <= 2
+            && levenshtein($x, $y) <= (max(strlen($x), strlen($y)) >= 8 ? 2 : 1);
     }
 
     /**

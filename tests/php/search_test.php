@@ -524,3 +524,40 @@ function test_a_group_of_writers_gets_a_hint(): void
     assert_not_contains('For what the Puritans', implode(' ', $s->best('puritan sabbath', new Filters(), 5)->notes),
         'Search itself adds no note (the public search keeps only answers without notes); search_library does');
 }
+
+function test_fitting_names_for_other_forms_of_a_writer(): void
+{
+    $works = [];
+    $id = 0;
+    foreach (['Charles Spurgeon', 'Charles Spurgeon', 'Charles H. Spurgeon', 'A. W. Pink', 'D. L. Moody', 'Paul D. Moody',
+            'Théodore de Bèze', 'Philipp Melanchthon', 'Robert Murray McCheyne', 'T. K. Cheyne', 'Thomas a Kempis',
+            'Carl Friedrich Keil and Franz Delitzsch', 'B. B. Warfield', 'A. A. Hodge and B. B. Warfield', 'A. A. Hodge',
+            'Charles Hodge', 'Richard Sibbes', 'J. C. Ryle', 'H. E. Ryle', 'Augustine', 'John Owen', 'Jan Hus'] as $a) {
+        $works[++$id] = ['author' => $a, 'author_slug' => ''];
+    }
+    $fit = fn (string $name): array => Filters::fittingNames($works, $name);
+    assert_same(['Charles Spurgeon', 'Charles H. Spurgeon'], $fit('C. H. Spurgeon'), 'initials, most works first');
+    assert_same(['Charles Spurgeon', 'Charles H. Spurgeon'], $fit('Charles Haddon Spurgeon'), 'a middle name the library leaves out');
+    assert_same(['A. W. Pink'], $fit('Arthur W. Pink'), 'the "A." of A. W. Pink is an initial, not a particle');
+    assert_same(['A. W. Pink'], $fit('Arthur Pink'));
+    assert_same(['D. L. Moody'], $fit('Dwight L. Moody'), 'not Paul D. Moody');
+    assert_same([], $fit('Theodore Beza'), 'one letter off in a four-letter surname is too loose');
+    assert_same(['Philipp Melanchthon'], $fit('Philip Melanchthon'));
+    assert_same(['Robert Murray McCheyne'], $fit("Robert Murray M'Cheyne"), "M' read as Mc");
+    assert_same(['Robert Murray McCheyne'], $fit("M'Cheyne"), 'not T. K. Cheyne');
+    assert_same(['Thomas a Kempis'], $fit('Thomas Kempis'));
+    assert_same(['Carl Friedrich Keil and Franz Delitzsch'], $fit('Keil & Delitzsch'), 'both surnames of a joint name');
+    assert_same(['Carl Friedrich Keil and Franz Delitzsch'], $fit('C. F. Keil'), 'one person of a joint name');
+    assert_same(['B. B. Warfield', 'A. A. Hodge and B. B. Warfield'], $fit('Benjamin B. Warfield'));
+    assert_same(['A. A. Hodge and B. B. Warfield', 'A. A. Hodge'], $fit('Archibald Alexander Hodge'), 'not Charles Hodge');
+    assert_same(['Richard Sibbes'], $fit('Richard Sibbs'));
+    assert_same(['J. C. Ryle'], $fit('John Charles Ryle'), 'not H. E. Ryle');
+    assert_same([], $fit('Aurelius Augustine'), 'a one-word filed name takes no first names');
+    assert_same([], $fit('Thomas Owen'), 'first names must agree');
+    assert_same([], $fit('John Huss'), 'John is not Jan, and Hus is too short to be one letter off');
+    assert_same([], $fit('Jon Owen'), 'short first names must be exact');
+    assert_same([], $fit('and and'), 'no person asked');
+    assert_same([], $fit('John Ball'), 'one letter off in a short surname: not John Owen or anyone');
+    assert_same(['Charles Spurgeon', 'Charles H. Spurgeon'], $fit("c. h. spurgeon"));
+    assert_same(['Robert Murray McCheyne'], $fit("m'cheyne"), "m' in lower case too");
+}
