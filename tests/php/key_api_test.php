@@ -14,6 +14,7 @@ use ColLibrary\Links;
 use ColLibrary\PublicCheck;
 use ColLibrary\PublicSearch;
 use ColLibrary\Response;
+use ColLibrary\Scan;
 use ColLibraryTest\Fixture;
 
 require_once __DIR__ . '/fixture/testlib.php';
@@ -195,8 +196,15 @@ function test_each_key_has_its_own_limits(): void
 
 function test_busy_and_the_workers_left_for_the_connector(): void
 {
-    assert_true(PublicSearch::SLOTS + PublicCheck::SLOTS + KeyApi::SLOTS <= KeyApi::WORKERS - KeyApi::CONNECTOR_WORKERS,
-        'the website search, the checker and keys together leave the AI connector at least 3 of the 8 workers');
+    assert_true(PublicSearch::SLOTS + Scan::SLOTS + KeyApi::SLOTS <= KeyApi::WORKERS - KeyApi::CONNECTOR_WORKERS,
+        'the website search, the page finder and keys together leave the AI connector at least 2 of the 8 workers');
+    assert_true(PublicSearch::SLOTS + Scan::SLOTS <= KeyApi::WORKERS - 3, 'and at least 3 while no key is issued');
+    // The retired quotation checker takes a worker only when switched on: off by default and on the office server.
+    assert_false((new \ReflectionClassConstant(Config::class, 'DEFAULTS'))->getValue()['public_check'], 'public_check is off by default');
+    foreach (['connector.tmpl.sh', 'connector.sh'] as $f) {
+        assert_false(str_contains((string) file_get_contents(dirname(__DIR__, 2) . "/deploy/office/$f"), 'public_check'),
+            "the office config ($f) leaves the retired checker off");
+    }
     $fpm = (string) file_get_contents(dirname(__DIR__, 2) . '/deploy/office/connector/php-fpm.conf');
     assert_contains('pm.max_children = ' . KeyApi::WORKERS, $fpm);
     $config = cfg();

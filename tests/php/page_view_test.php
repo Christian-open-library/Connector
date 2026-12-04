@@ -232,8 +232,8 @@ function test_requests_from_a_preview_account_are_traced_for_the_owner_only(): v
     $post($probe('https://a6016b006365204161a269894e670f0e.claudemcpcontent.com'), $as(false, true));
     $post($probe('https://evil.example/?q=grace'), $as(false, true));
     $lines = @file($c->config->stateDir() . '/preview-trace.jsonl', FILE_IGNORE_NEW_LINES) ?: [];
-    assert_same('view:result,input origin:https://a6016b006365204161a269894e670f0e.claudemcpcontent.com', json_decode($lines[1], true)['probe']);
-    assert_same('view:result,input origin:other', json_decode($lines[2], true)['probe']);
+    assert_same('view:result,input origin:https://a6016b006365204161a269894e670f0e.claudemcpcontent.com theme:none', json_decode($lines[1], true)['probe']);
+    assert_same('view:result,input origin:other theme:none', json_decode($lines[2], true)['probe']);
     $r = $post(['method' => Mcp::PREVIEW_TRACE_METHOD], $as(false, false));
     assert_contains('-32601', (string) $r->body, 'anyone else: method not found');
     $r = $post(['method' => Mcp::PREVIEW_TRACE_METHOD], $as(true, false));

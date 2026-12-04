@@ -824,13 +824,17 @@ function test_page_view_for_a_preview_account(): void
     assert_same(['listChanged' => false], $init['capabilities']['resources']);
     $tools = result_of(post_view(req('tools/list'), $h, ctx_preview()))['tools'];
     $byName = array_column($tools, null, 'name');
-    assert_same(Mcp::VIEW_URI, $byName['show_page']['_meta']['ui']['resourceUri']);
-    assert_same(Mcp::VIEW_URI, $byName['show_page']['_meta']['ui/resourceUri']);
+    assert_same(Mcp::viewUri(), $byName['show_page']['_meta']['ui']['resourceUri']);
+    assert_true(str_starts_with(Mcp::viewUri(), 'ui://christian-open-library/page-view-'), 'a versioned address');
+    assert_same(Mcp::viewUri(), $byName['show_page']['_meta']['ui/resourceUri']);
     foreach ($tools as $t) {
         assert_true($t['name'] === 'show_page' || !isset($t['_meta']), "{$t['name']} unchanged: one card per answer at most");
     }
     $list = result_of(post_view(req('resources/list'), $h, ctx_preview()))['resources'];
-    assert_same([Mcp::VIEW_URI], array_column($list, 'uri'));
+    assert_same([Mcp::viewUri()], array_column($list, 'uri'));
+    $now = result_of(post_view(req('resources/read', ['uri' => Mcp::viewUri()]), $h, ctx_preview()));
+    assert_same(Mcp::viewUri(), $now['contents'][0]['uri'], 'the versioned address reads too');
+    error_of(post_view(req('resources/read', ['uri' => 'ui://christian-open-library/page-view-zz.html']), $h, ctx_preview()), 200, -32002);
     assert_same(Mcp::VIEW_MIME, $list[0]['mimeType']);
     $read = result_of(post_view(req('resources/read', ['uri' => Mcp::VIEW_URI]), $h, ctx_preview()));
     $c = $read['contents'][0];
@@ -841,7 +845,7 @@ function test_page_view_for_a_preview_account(): void
     assert_not_contains('/*SCANPAGE*/', $c['text']);
     assert_same(1, substr_count($c['text'], '</script>') - substr_count($c['text'], '<script>') + 1, 'script tags balanced');
     assert_same(['https://iiif.archive.org'], $c['_meta']['ui']['csp']['resourceDomains']);
-    assert_same(['https://archive.org', 'https://*.archive.org'], $c['_meta']['ui']['csp']['connectDomains']);
+    assert_same(['https://archive.org', 'https://*.archive.org', 'https://mcp.christianopenlibrary.org'], $c['_meta']['ui']['csp']['connectDomains'], 'the page finder too (Scan.php)');
     error_of(post_view(req('resources/read', ['uri' => 'ui://christian-open-library/other.html']), $h, ctx_preview()), 200, -32002);
     assert_same(['resourceTemplates' => []], result_of(post_view(req('resources/templates/list'), $h, ctx_preview())));
     // A tool's structuredContent reaches the AI app.

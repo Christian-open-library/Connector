@@ -12,7 +12,9 @@
  *
  * So that keyed traffic can't crowd out the AI connector or the website:
  *  - at most SLOTS keyed requests run at once, for all keys together (state/api-key-N.lock); the next gets 429 busy.
- *    With PublicSearch::SLOTS and PublicCheck::SLOTS that leaves CONNECTOR_WORKERS of PHP-FPM's 8 for AI apps.
+ *    With PublicSearch::SLOTS and Scan::SLOTS (the page finder) that leaves CONNECTOR_WORKERS of PHP-FPM's 8 for AI
+ *    apps (3 while no key is issued). The retired quotation checker (PublicCheck::SLOTS) takes none while public_check
+ *    is off, as it is on the office server.
  *  - each key has its own calls per minute and per day (RateLimit's link limits, counted under its id).
  *  - all keys together are the pool "keys": at most POOL_SHARE of the server's calls per minute and per day and of
  *    the daily re-ranking budget. Past their re-ranking allowance, searches still answer, in keyword + meaning order.
@@ -33,7 +35,7 @@ final class KeyApi
     public const SLOTS = 1;
     /** PHP-FPM workers (php-fpm.conf pm.max_children) and how many the public routes may never take. */
     public const WORKERS = 8;
-    public const CONNECTOR_WORKERS = 3;
+    public const CONNECTOR_WORKERS = 2;
     public const POOL = 'keys';
     public const POOL_SHARE = 0.05;
     public const MAX_AUTHOR = 100;

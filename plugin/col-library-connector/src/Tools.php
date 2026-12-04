@@ -1349,18 +1349,18 @@ final class Tools
         return [
             'name' => self::SHOW_TOOL,
             'title' => 'Show the reader a page',
-            'description' => 'Puts a "See the page" button under your answer, which opens the scanned page (or the '
-                . 'library\'s text) of one passage with the quoted words marked. Call it at most once per answer, '
-                . 'after writing the answer, with the ref of the passage you quoted that the reader would most want to '
-                . 'check, and the words you quoted from it. Skip it when you quoted nothing from the library. The '
-                . 'button speaks for itself: don\'t describe it.',
+            'description' => 'Puts a "See the page" button with your answer, which opens the scanned page (or the '
+                . 'library\'s text) of one passage with the quoted words marked. Call it once, when your research is done '
+                . 'and before you write your answer, with the ref of the passage you will quote that the reader would most '
+                . 'want to check, and the words you will quote from it. Then write your answer as usual. Skip it when you '
+                . 'will quote nothing from the library. The button speaks for itself: don\'t describe it.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [
                     'ref' => ['type' => 'string', 'maxLength' => self::REF_MAX,
                         'description' => 'Passage ref, as given with every passage the library returns, e.g. "P1234500017".'],
                     'words' => ['type' => 'string', 'maxLength' => 600,
-                        'description' => 'The words you quoted from that passage, exactly as they appear in it, to mark on the page.'],
+                        'description' => 'The words you will quote from that passage, exactly as they appear in it, to mark on the page.'],
                 ],
                 'required' => ['ref'],
                 'additionalProperties' => false,
@@ -1410,7 +1410,10 @@ final class Tools
         $view = Format::sourcesView(self::SHOW_TOOL, [$passage + ['work' => $work]], $mark);
         $item = $view['items'][0];
         $where = Format::workLabel($work) . ($item['page'] !== null ? ', p. ' . $item['page'] : '');
-        $out = self::ok('The reader has a button under your answer that opens P' . $id . ' (' . $where . ').');
+        // Called before the answer is written: called after it, the AI rewrote its whole answer (16 of 16 test answers,
+        // 2026-12-04); called first, it wrote the answer once (8 of 8).
+        $out = self::ok('Done: the reader will see a "See the page" button for P' . $id . ' (' . $where . ') with your answer. '
+            . 'Now write your answer.');
         $out['structuredContent'] = $view;
         $out['_meta'] = [Mcp::VIEW_DATA => $view];
         return $out;

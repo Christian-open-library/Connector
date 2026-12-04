@@ -96,7 +96,7 @@ final class Mcp
     public const VIEW_TOOL = 'show_page';
     /** The key in a show_page call's own _meta where the page view reports what the app gave it (booleans only). */
     public const VIEW_PROBE = 'christian-open-library/probe';
-    private const PROBE_KEYS = ['result', 'meta', 'structured', 'content', 'input', 'ref'];
+    private const PROBE_KEYS = ['result', 'meta', 'structured', 'content', 'input', 'ref', 'vars', 'lightdark', 'darktext'];
     /** The key in a tool result's _meta that holds what the page view draws. */
     public const VIEW_DATA = 'christian-open-library/view';
     /** MCP's error code for a resource that does not exist. */
@@ -290,6 +290,10 @@ final class Mcp
                 'Invalid params: unknown log level in params._meta["' . self::META_LOG_LEVEL . '"]');
         }
         $this->trace['client'] = self::clientName($meta->{self::META_CLIENT} ?? null);
+        // Whether the app says it can show MCP Apps pages (for the preview trace: which apps would get show_page).
+        if ($ctx->preview) {
+            $this->trace['ui'] = ($meta->{self::META_CAPABILITIES}->extensions->{'io.modelcontextprotocol/ui'} ?? null) instanceof \stdClass;
+        }
 
         try {
             switch ($method) {
@@ -557,7 +561,9 @@ final class Mcp
         // The card's origin, kept only in the forms an AI app's sandbox has (Claude's, or none): anything else is "other".
         $o = is_string($p->origin ?? null) ? $p->origin : '';
         $origin = preg_match('~^https://[0-9a-f]{32}\.claudemcpcontent\.com$~D', $o) === 1 || $o === 'null' ? $o : ($o === '' ? '' : 'other');
-        return 'view:' . implode(',', $got) . ($origin !== '' ? ' origin:' . $origin : '');
+        $t = $p->theme ?? null;
+        $theme = ' theme:' . (in_array($t, ['light', 'dark'], true) ? $t : ($t === null || $t === '' ? 'none' : 'other'));
+        return 'view:' . implode(',', $got) . ($origin !== '' ? ' origin:' . $origin : '') . $theme;
     }
 
     /** A tool definition that names the page view, under both the current and the older (flat) _meta key. */
@@ -565,8 +571,8 @@ final class Mcp
     {
         $meta = $tool['_meta'] ?? [];
         $meta = $meta instanceof \stdClass ? (array) $meta : (is_array($meta) ? $meta : []);
-        $meta['ui'] = ['resourceUri' => self::VIEW_URI];
-        $meta['ui/resourceUri'] = self::VIEW_URI;
+        $meta['ui'] = ['resourceUri' => self::viewUri()];
+        $meta['ui/resourceUri'] = self::viewUri();
         $tool['_meta'] = $meta;
         return $tool;
     }
@@ -575,7 +581,7 @@ final class Mcp
     private function resources(string $method, ?\stdClass $params): array
     {
         if ($method === 'resources/read') {
-            $this->trace['uri'] = ($params->uri ?? null) === self::VIEW_URI ? 'page-view' : 'other';
+            $this->trace['uri'] = self::isViewUri($params->uri ?? null) ? 'page-view' : 'other';
         }
         if ($method === 'resources/templates/list') {
             return [['resourceTemplates' => []], null];
@@ -586,15 +592,15 @@ final class Mcp
         $this->trace['path'] = in_array($p = (string) ($_SERVER['REQUEST_URI'] ?? ''), ['/mcp', '/mcp/'], true) ? $p : 'other';
         $this->trace['domain'] = $ui['domain'] ?? null;
         if ($method === 'resources/list') {
-            return [['resources' => [['uri' => self::VIEW_URI, 'name' => 'page-view', 'title' => 'Scanned page',
+            return [['resources' => [['uri' => self::viewUri(), 'name' => 'page-view', 'title' => 'Scanned page',
                 'description' => 'Shows the scanned page a quotation was found on, with the words marked.',
                 'mimeType' => self::VIEW_MIME, '_meta' => ['ui' => $ui]]]], null];
         }
         $uri = $params?->uri ?? null;
-        if ($uri !== self::VIEW_URI) {
+        if (!self::isViewUri($uri)) {
             return [null, [self::RESOURCE_NOT_FOUND, 'Resource not found']];
         }
-        return [['contents' => [['uri' => self::VIEW_URI, 'mimeType' => self::VIEW_MIME, 'text' => self::viewHtml(),
+        return [['contents' => [['uri' => $uri, 'mimeType' => self::VIEW_MIME, 'text' => self::viewHtml(),
             '_meta' => ['ui' => $ui]]]], null];
     }
 
@@ -622,9 +628,25 @@ final class Mcp
      */
     public static function viewMeta(): array
     {
-        return ['csp' => ['connectDomains' => ['https://archive.org', 'https://*.archive.org'],
+        return ['csp' => ['connectDomains' => ['https://archive.org', 'https://*.archive.org', 'https://mcp.christianopenlibrary.org'],
                           'resourceDomains' => ['https://iiif.archive.org']],
                 'prefersBorder' => true];
+    }
+
+    /**
+     * The page view's address as offered now: VIEW_URI with a hash of its HTML, so that an app that keeps the view
+     * for a while (claude.ai: the resource's ttlMs, an hour) fetches a changed one at once.
+     */
+    public static function viewUri(): string
+    {
+        return substr(self::VIEW_URI, 0, -5) . '-' . substr(hash('sha256', self::viewHtml()), 0, 12) . '.html';
+    }
+
+    /** VIEW_URI, or it with any version hash (an app may still hold an older one: it gets the current view). */
+    private static function isViewUri(mixed $uri): bool
+    {
+        return is_string($uri) && ($uri === self::VIEW_URI
+            || preg_match('~^ui://christian-open-library/page-view-[0-9a-f]{12}\.html$~D', $uri) === 1);
     }
 
     /** The page view's HTML: page-view.html with scanpage.js (the website's own copy, unchanged) put inside. */
@@ -893,7 +915,7 @@ final class Mcp
      *  app asks for). Kept small: the file starts over past PREVIEW_TRACE_BYTES. Failures are ignored. */
     private static function notePreview(Context $ctx, array $line): void
     {
-        $keep = array_intersect_key($line, array_flip(['era', 'version', 'method', 'client', 'tool', 'status', 'error', 'is_error', 'uri', 'host', 'path', 'domain', 'probe', 'ms']));
+        $keep = array_intersect_key($line, array_flip(['era', 'version', 'method', 'client', 'tool', 'status', 'error', 'is_error', 'uri', 'host', 'path', 'domain', 'probe', 'ui', 'ms']));
         $path = $ctx->config->stateDir() . '/' . self::PREVIEW_TRACE_FILE;
         $mode = (@filesize($path) ?: 0) > self::PREVIEW_TRACE_BYTES ? 'w' : 'a';
         $f = @fopen($path, $mode);

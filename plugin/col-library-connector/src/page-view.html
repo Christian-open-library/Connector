@@ -27,6 +27,8 @@
   --hover: rgba(255, 255, 255, .07); --line: rgba(255, 255, 255, .1); --paper: #3a352d; --shine: #4a443a; --typed: #2b2823;
   --hl: rgba(255, 204, 0, .3); --link: var(--color-text-info, #8db4ec); }
 :root[data-theme="dark"] .sheet img { filter: brightness(.88); }
+:root[data-theme="dark"] .see .tile { background: rgba(224, 176, 74, .16); color: #e0b04a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .see .tile { background: rgba(224, 176, 74, .16); color: #e0b04a; } }
 html, body { margin: 0; background: transparent; color: var(--text);
   font: 15px/1.45 var(--font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif); }
 .wrap { padding: 2px 2px 0; }
@@ -62,13 +64,19 @@ html, body { margin: 0; background: transparent; color: var(--text);
 .cap { margin: 0; flex: 1; min-width: 0; }
 /* The first look is one button and the book's name; the page opens under it. */
 .head { display: flex; align-items: center; min-width: 0; }
-.see { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 40px;
-  padding: 0 14px 0 11px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font-size: 14px;
-  font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.see svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.head .who { min-width: 0; margin-left: 10px; color: var(--muted); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.head .who cite { font-family: var(--serif); font-size: 1.05em; }
-#app.opened .head .who { visibility: hidden; }   /* the open page has its own caption */
+.see { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px;
+  padding: 8px 12px 8px 8px; border-radius: 10px; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.see .tile { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 9px;
+  background: rgba(200, 144, 28, .14); color: #a8740f; }
+.see .tile svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.see .txt { flex: 1; min-width: 0; }
+.see .lab { display: block; font-size: 15px; font-weight: 600; line-height: 1.3; }
+.see .sub { display: block; margin-top: 1px; color: var(--muted); font-size: 13px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.see .sub cite { font-style: italic; }
+.see .chev { flex: none; width: 18px; height: 18px; color: var(--muted); fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; transition: transform .2s ease; }
+.see[aria-expanded="true"] .chev { transform: rotate(180deg); }
+#app.opened .see .sub { display: none; }   /* the open page has its own caption */
 .top { margin: 10px 0 0; }
 .capline { margin: 8px 0 0; }
 #app:not(.opened) .probe { display: none; }
@@ -124,7 +132,7 @@ html, body { margin: 0; background: transparent; color: var(--text);
     return new Promise(function (resolve, reject) {
       pending[id] = { resolve: resolve, reject: reject };
       send({ jsonrpc: '2.0', id: id, method: method, params: params || {} });
-      setTimeout(function () { if (pending[id]) { delete pending[id]; reject(new Error('no answer')); } }, 10000);
+      setTimeout(function () { if (pending[id]) { delete pending[id]; reject(new Error('no answer')); } }, method === 'tools/call' ? 30000 : 10000);
     });
   }
   function notify(method, params) { send({ jsonrpc: '2.0', method: method, params: params || {} }); }
@@ -146,11 +154,50 @@ html, body { margin: 0; background: transparent; color: var(--text);
     else if (m.id != null && (m.method === 'ui/resource-teardown' || m.method === 'ping')) reply(m.id);
   });
 
+  var hostTheme = '', hostVars = false, hostLightDark = false;
+  // Whether the words are drawn dark (for a light background): with the card's background, this says if they can be read.
+  function darkText() {
+    var m = /rgba?\((\d+), (\d+), (\d+)/.exec(getComputedStyle(document.body).color);
+    return !!m && (0.299 * m[1] + 0.587 * m[2] + 0.114 * m[3]) < 128;
+  }
+  // The app's theme and colors. Claude gives its colors as light-dark(light, dark), which a page picks by its own
+  // color scheme; this page keeps the light scheme (a dark one would paint the frame), so the pair is chosen here.
+  var hostColors = {};
   function context(c) {
     if (!c) return;
+    if (typeof c.theme === 'string') hostTheme = c.theme;
     if (c.theme === 'dark' || c.theme === 'light') root.setAttribute('data-theme', c.theme);
     var vars = c.styles && c.styles.variables;
-    if (vars) Object.keys(vars).forEach(function (k) { if (/^--[\w-]+$/.test(k) && typeof vars[k] === 'string') root.style.setProperty(k, vars[k]); });
+    if (vars) {
+      hostVars = true;
+      Object.keys(vars).forEach(function (k) { if (/^--[\w-]+$/.test(k) && typeof vars[k] === 'string') hostColors[k] = vars[k]; });
+    }
+    Object.keys(hostColors).forEach(function (k) {
+      if (/light-dark\(/.test(hostColors[k])) hostLightDark = true;
+      root.style.setProperty(k, pickScheme(hostColors[k], hostTheme === 'dark'));
+    });
+    // Words that would still be dark on a dark card (or light on a light one): the page's own colors instead.
+    if ((hostTheme === 'dark') === darkText() && (hostTheme === 'dark' || hostTheme === 'light')) {
+      Object.keys(hostColors).forEach(function (k) { if (/^--color-text/.test(k)) root.style.removeProperty(k); });
+    }
+  }
+  // "light-dark(a, b)" -> a or b (also inside a longer value); anything else unchanged.
+  function pickScheme(v, dark) {
+    var out = '', i = 0, at;
+    while ((at = v.indexOf('light-dark(', i)) >= 0) {
+      var j = at + 11, depth = 0, comma = -1;
+      for (; j < v.length; j++) {
+        var ch = v[j];
+        if (ch === '(') depth++;
+        else if (ch === ')') { if (depth === 0) break; depth--; }
+        else if (ch === ',' && depth === 0 && comma < 0) comma = j;
+      }
+      if (comma < 0 || j >= v.length) return v;
+      var a = v.slice(at + 11, comma), b = v.slice(comma + 1, j);
+      out += v.slice(i, at) + pickScheme((dark ? b : a).trim(), dark);
+      i = j + 1;
+    }
+    return out + v.slice(i);
   }
 
   // Tell the app how tall the view is, so it gives the page room without a scroll bar of its own.
@@ -273,7 +320,7 @@ html, body { margin: 0; background: transparent; color: var(--text);
     if (ref) a.ref = ref;
     if (args && typeof args.words === 'string') a.words = args.words;
     var flags = { result: !!result, meta: hadMeta, structured: hadSc, content: !!text, input: gotInput, ref: !!ref,
-      origin: String(self.origin) };   // the card's own origin, for the page finder's list of allowed origins
+      origin: String(self.origin), theme: hostTheme, vars: hostVars, lightdark: hostLightDark, darktext: darkText() };   // the card's own origin, for the page finder's list of allowed origins
     var meta = {}; meta[PROBE] = flags;
     request('tools/call', { name: 'show_page', arguments: a, _meta: meta }).then(function (r) {
       var d = viewData(r);
@@ -294,19 +341,24 @@ html, body { margin: 0; background: transparent; color: var(--text);
     var it0 = data.items[0], label = it0.licensed ? 'See the official copy' : it0.scan ? 'See the page' : 'See the passage';
     var head = el('div', 'head'), see = el('button', 'see');
     see.type = 'button';
-    relabel(see, 'whole', label);
+    var tile = el('span', 'tile'), txt = el('span', 'txt'), lab = el('span', 'lab', label);
+    tile.innerHTML = ICON.whole;
+    txt.appendChild(lab);
+    txt.appendChild(cite(Object.assign({}, it0, { page: null, page_end: null }), el('span', 'sub')));
+    see.appendChild(tile);
+    see.appendChild(txt);
+    see.insertAdjacentHTML('beforeend', '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>');
     see.setAttribute('aria-expanded', 'false');
     see.addEventListener('click', function () {
       var on = body.hidden;
       body.hidden = !on;
       app.classList.toggle('opened', on);
       see.setAttribute('aria-expanded', String(on));
-      relabel(see, 'whole', on ? 'Hide' : label);
+      lab.textContent = on ? label.replace('See', 'Hide') : label;
       if (on && placeNow) placeNow();
       size();
     });
     head.appendChild(see);
-    head.appendChild(cite(Object.assign({}, it0, { page: null, page_end: null }), el('span', 'who')));
     app.appendChild(head);
     body = el('div');
     body.hidden = true;

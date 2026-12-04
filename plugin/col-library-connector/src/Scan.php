@@ -10,7 +10,8 @@
  *   {"leaf":179,"w":5312,"h":9393,"rot":270,"lines":[[l,t,r,b],...],"start":true,"end":true}
  * rot is 0, or for a page scanned sideways how far clockwise its picture must turn to read (IIIF rotation); w, h and
  * the boxes are of the page turned upright.
- * or 404 {"why":"not in our copy" | "not found" | "ambiguous" | ...}, when the page should ask the archive instead.
+ * or 404 {"why":"not in our copy" | "not found" | "ambiguous" | "too long" | "too slow" | ...}, when the page should ask
+ * the archive instead ("too long": a sentence over MAX_RUNS runs; "too slow": past MAX_SECONDS).
  *
  * Guards: only the website's origins (public_check_origins) and the chat page view's Claude sandbox
  * (claudeCardOrigin), POST with a small JSON body, the id checked against
@@ -41,6 +42,15 @@ final class Scan
     /** The passage's words either side of the sentence that are used, at most. */
     private const CONTEXT = 12;
     private const MAX_FILE = 64 << 20;
+    /**
+     * Runs of words searched for one sentence, at most. Each run is looked for in the whole book's text, so a long
+     * made-up sentence could keep a lookup busy for seconds. With the words either side this allows a sentence of about
+     * 180 words (in a sample of 268,787 sentences from scanned works, 0.07% were longer); a longer one is left to the
+     * archive's search, as when our copy can't say.
+     */
+    private const MAX_RUNS = 200;
+    /** Seconds one lookup may take before it gives up and the page asks the archive (the website waits 4 s for us). */
+    private const MAX_SECONDS = 2.0;
 
     /**
      * The chat page view's own origin in Claude: the sandbox Claude gives the card for this connector, as people add it
@@ -173,8 +183,10 @@ final class Scan
      * $before and $after are the passage's words either side of it, to tell its place from the same words elsewhere.
      * @return array<string,mixed>
      */
-    public static function lookup(string $file, string $sentence, string $before = '', string $after = ''): array
+    public static function lookup(string $file, string $sentence, string $before = '', string $after = '',
+                                  float $seconds = self::MAX_SECONDS): array
     {
+        $until = microtime(true) + $seconds;
         $S = self::words($sentence);
         $B = array_slice(self::words($before), -self::CONTEXT);
         $A = array_slice(self::words($after), 0, self::CONTEXT);
@@ -182,6 +194,9 @@ final class Scan
         $k = min(self::RUN, count($C));
         if ($S === [] || $k < 3) {
             return ['why' => 'too short'];
+        }
+        if (count($C) - $k + 1 > self::MAX_RUNS) {
+            return ['why' => 'too long'];
         }
         $f = @fopen($file, 'rb');
         if ($f === false || filesize($file) > self::MAX_FILE) {
@@ -209,6 +224,9 @@ final class Scan
             $votes = [];   // "page:start" => [runs in the sentence itself, all runs]
             $occ = [];
             for ($j = 0; $j + $k <= count($C); $j++) {
+                if (microtime(true) > $until) {
+                    return ['why' => 'too slow'];
+                }
                 $needle = ' ' . implode(' ', array_slice($C, $j, $k)) . ' ';
                 $touches = $j < $lenB + $lenS && $j + $k > $lenB;
                 for ($pos = strpos($hay, $needle); $pos !== false && count($occ) < 5000; $pos = strpos($hay, $needle, $pos + 1)) {

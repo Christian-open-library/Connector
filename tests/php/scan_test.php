@@ -226,3 +226,22 @@ function test_its_own_limits_apart_from_searches(): void
     $smoke = ['X-Library-Smoke' => PublicCheck::smokeCode($c)];
     assert_same(200, post($q, $smoke, $ip, $c)->status, 'the smoke test counts apart');
 }
+
+function test_a_very_long_sentence_is_left_to_the_archive(): void
+{
+    $file = scan_dir() . '/watsonbody1692.scan';
+    // About 180 words with the words either side is still searched; a longer one is not (each run reads the whole book).
+    $long = 'For to me to Live is Christ and to Dye is Gain ' . implode(' ', array_map(fn (int $i): string => "w$i", range(1, 400)));
+    assert_same('too long', Scan::lookup($file, $long)['why'] ?? null);
+    assert_same('too long', Scan::lookup($file, str_repeat('a ', 745))['why'] ?? null, 'one-letter words count as words');
+    $ok = implode(' ', array_map(fn (int $i): string => "w$i", range(1, 170)));
+    assert_same('not found', Scan::lookup($file, $ok, 'Paul was a great admirer of Christ', 'Principle of my Life')['why'] ?? null);
+}
+
+function test_a_lookup_that_runs_out_of_time_gives_up(): void
+{
+    $file = scan_dir() . '/watsonbody1692.scan';
+    $sentence = 'To me to live is Christ, i. e. Christ is the Principle of my Life.';
+    assert_true(isset(Scan::lookup($file, $sentence)['lines']), 'found in the normal time');
+    assert_same('too slow', Scan::lookup($file, $sentence, '', '', -1.0)['why'] ?? null, 'a budget already spent');
+}
