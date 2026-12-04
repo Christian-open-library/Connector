@@ -272,7 +272,8 @@ html, body { margin: 0; background: transparent; color: var(--text);
     var a = {};
     if (ref) a.ref = ref;
     if (args && typeof args.words === 'string') a.words = args.words;
-    var flags = { result: !!result, meta: hadMeta, structured: hadSc, content: !!text, input: gotInput, ref: !!ref };
+    var flags = { result: !!result, meta: hadMeta, structured: hadSc, content: !!text, input: gotInput, ref: !!ref,
+      origin: String(self.origin) };   // the card's own origin, for the page finder's list of allowed origins
     var meta = {}; meta[PROBE] = flags;
     request('tools/call', { name: 'show_page', arguments: a, _meta: meta }).then(function (r) {
       var d = viewData(r);
@@ -521,7 +522,7 @@ html, body { margin: 0; background: transparent; color: var(--text);
       done();
     };
     img.onerror = function () { if (mine === ask) { probe.picture = false; missing('The page picture didn’t load.'); } };
-    img.src = window.ScanPage.picture(f.id, f.leaf, 1200, f.w);
+    img.src = window.ScanPage.picture(f.id, f.leaf, 1200, f.w, f.rot);
   }
 
   // The part of the page to show around the marked lines: a few lines above and below, cut in the white between

@@ -194,6 +194,16 @@ function test_the_endpoint(): void
     assert_same(413, post(str_repeat(' ', Scan::MAX_BODY + 1))->status);
     assert_same(415, post(['id' => 'watsonbody1692', 'w' => 'a b c'], ['Content-Type' => 'application/x-www-form-urlencoded'])->status);
     assert_same(403, post(['id' => 'watsonbody1692', 'w' => 'a b c'], ['Origin' => 'https://example.com'])->status);
+    $card = 'https://a6016b006365204161a269894e670f0e.claudemcpcontent.com';   // seen 12-04 for https://mcp.christianopenlibrary.org/mcp
+    assert_same($card, Scan::claudeCardOrigin('mcp.christianopenlibrary.org'));
+    $r = post(['id' => 'watsonbody1692', 'w' => 'To me to live is Chriſt, i.', 'b' => '1.', 'a' => 'Ee. Chriſt is the Principle of my Life.'],
+              ['Origin' => $card, 'Host' => 'mcp.christianopenlibrary.org']);
+    assert_same(200, $r->status, 'the chat card in Claude');
+    assert_same($card, $r->headers['Access-Control-Allow-Origin']);
+    assert_same(403, post(['id' => 'watsonbody1692', 'w' => 'a b c'], ['Origin' => $card])->status, 'no Host: no card origin');
+    assert_same(403, post(['id' => 'watsonbody1692', 'w' => 'a b c'], ['Origin' => $card, 'Host' => 'other.example'])->status);
+    assert_same(403, post(['id' => 'watsonbody1692', 'w' => 'a b c'], ['Origin' => 'https://0123456789abcdef0123456789abcdef.claudemcpcontent.com', 'Host' => 'mcp.christianopenlibrary.org'])->status, 'another connector\'s card');
+    assert_same(403, post(['id' => 'watsonbody1692', 'w' => 'a b c'], ['Origin' => 'null', 'Host' => 'mcp.christianopenlibrary.org'])->status);
     assert_same(204, post('', [], '1.2.3.4', null, 'OPTIONS')->status);
     assert_same(405, post('', [], '1.2.3.4', null, 'GET')->status);
     assert_same(404, post(['id' => 'watsonbody1692', 'w' => 'To me to live is Christ'], [], '1.2.3.4', cfg(['scan_dir' => null]))->status, 'no copy: off');

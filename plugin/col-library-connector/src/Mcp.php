@@ -554,7 +554,10 @@ final class Mcp
             return null;
         }
         $got = array_filter(self::PROBE_KEYS, static fn (string $k): bool => ($p->$k ?? null) === true);
-        return 'view:' . implode(',', $got);
+        // The card's origin, kept only in the forms an AI app's sandbox has (Claude's, or none): anything else is "other".
+        $o = is_string($p->origin ?? null) ? $p->origin : '';
+        $origin = preg_match('~^https://[0-9a-f]{32}\.claudemcpcontent\.com$~D', $o) === 1 || $o === 'null' ? $o : ($o === '' ? '' : 'other');
+        return 'view:' . implode(',', $got) . ($origin !== '' ? ' origin:' . $origin : '');
     }
 
     /** A tool definition that names the page view, under both the current and the older (flat) _meta key. */

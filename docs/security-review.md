@@ -22,8 +22,9 @@ Anthropic's AI; none was an outside audit.*
 asks the Internet Archive. The server keeps its own copy of where each word sits on every scanned page, made from the
 Internet Archive's public word-position files. The new address (POST /scan) was reviewed before it went live:
 
-- It answers only the website's own address, and only a small POST of plain text: the scan's ID, the sentence and a
-  few words around it. Anything else is refused.
+- It answers only the website's own address and the page view inside Claude chats (one fixed Claude address made
+  from the connector's own address; other Claude pages, and pages with no address, are refused). It takes only a
+  small POST of plain text: the scan's ID, the sentence and a few words around it. Anything else is refused.
 - The scan ID must be letters, digits, dots, dashes or underscores, so it can't point outside the folder of word
   files. An ID the library has no file for gets "not in our copy", and the browser asks the Internet Archive instead.
 - The answer is a page number and boxes, never words from the book.

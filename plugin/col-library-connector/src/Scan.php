@@ -12,7 +12,8 @@
  * the boxes are of the page turned upright.
  * or 404 {"why":"not in our copy" | "not found" | "ambiguous" | ...}, when the page should ask the archive instead.
  *
- * Guards: only the website's origins (public_check_origins), POST with a small JSON body, the id checked against
+ * Guards: only the website's origins (public_check_origins) and the chat page view's Claude sandbox
+ * (claudeCardOrigin), POST with a small JSON body, the id checked against
  * the file names on disk, its own per-visitor and overall limits (apart from searches and checks: looking at pages
  * never uses up anyone's searches), two lookups at once, and a log line without the words.
  *
@@ -41,6 +42,19 @@ final class Scan
     private const CONTEXT = 12;
     private const MAX_FILE = 64 << 20;
 
+    /**
+     * The chat page view's own origin in Claude: the sandbox Claude gives the card for this connector, as people add it
+     * (https://HOST/mcp, signed in): https://{first 32 hex of sha256 of that URL}.claudemcpcontent.com, the same form
+     * as Mcp::claudeDomain. Only that one origin; a null origin (any sandboxed page can send it) stays refused.
+     */
+    public static function claudeCardOrigin(string $host): string
+    {
+        if (!preg_match('/^[a-z0-9.-]+$/i', $host)) {
+            return '';
+        }
+        return 'https://' . substr(hash('sha256', 'https://' . strtolower($host) . '/mcp'), 0, 32) . '.claudemcpcontent.com';
+    }
+
     /** @param array<string,string> $headers */
     public static function response(string $method, array $headers, string $body, string $visitor,
                                     Config|string|null $config = null, ?\Closure $clock = null): Response
@@ -61,7 +75,8 @@ final class Scan
         }
         $log = Log::fromConfig($config)->with(['link' => 'public']);
         $origin = Config::normalizeOrigin((string) ($headers['origin'] ?? ''));
-        if ($origin === null || !in_array($origin, $config->publicCheckOrigins(), true)) {
+        if ($origin === null || (!in_array($origin, $config->publicCheckOrigins(), true)
+                && $origin !== self::claudeCardOrigin((string) ($headers['host'] ?? '')))) {
             $log->info('scan', ['status' => 403]);
             return PublicCheck::answer(403, ['error' => 'This answers only the library\'s own website.'], null);
         }

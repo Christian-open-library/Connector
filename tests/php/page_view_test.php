@@ -225,6 +225,15 @@ function test_requests_from_a_preview_account_are_traced_for_the_owner_only(): v
     assert_same('resources/read', $l['method']);
     assert_same('page-view', $l['uri']);
     assert_false(isset($l['arguments']) || isset($l['query']), 'never what was asked');
+    // The page view's own call says, as yes or no, what the app gave it, and the card's origin in a sandbox's form only.
+    $probe = static fn (string $origin): array => ['method' => 'tools/call', 'params' => ['name' => 'show_page',
+        'arguments' => ['ref' => 'P1'], '_meta' => [Mcp::VIEW_PROBE => ['result' => true, 'meta' => false, 'input' => true,
+        'words' => 'never kept', 'origin' => $origin]]]];
+    $post($probe('https://a6016b006365204161a269894e670f0e.claudemcpcontent.com'), $as(false, true));
+    $post($probe('https://evil.example/?q=grace'), $as(false, true));
+    $lines = @file($c->config->stateDir() . '/preview-trace.jsonl', FILE_IGNORE_NEW_LINES) ?: [];
+    assert_same('view:result,input origin:https://a6016b006365204161a269894e670f0e.claudemcpcontent.com', json_decode($lines[1], true)['probe']);
+    assert_same('view:result,input origin:other', json_decode($lines[2], true)['probe']);
     $r = $post(['method' => Mcp::PREVIEW_TRACE_METHOD], $as(false, false));
     assert_contains('-32601', (string) $r->body, 'anyone else: method not found');
     $r = $post(['method' => Mcp::PREVIEW_TRACE_METHOD], $as(true, false));
