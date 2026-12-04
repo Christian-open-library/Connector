@@ -142,7 +142,7 @@ class Watchers(unittest.TestCase):
 
     # decline-reuse (Matt, 2026-11-14; narrowed 2026-11-18 and 2026-12-03): AI training, datasets and mirrors
     # are never allowed and take no requests (the connector inside another app went to Matt's call on 12-03:
-    # a free church tool may get a key); the watchers suggest it with a fixed
+    # a church or ministry tool may get its own connector link); the watchers suggest it with a fixed
     # standard reply that nothing a stranger typed shapes. More than 10 books or paid use is a license
     # request Matt decides ("license" on GitHub, "decide" by email).
     def watcher(self, name, answer):

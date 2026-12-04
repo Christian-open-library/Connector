@@ -270,3 +270,17 @@ function test_the_time_and_reading_caps_stop_early_and_say_so(): void
     assert_true($r->incomplete, 'less than a second left: no passage is read');
     assert_same([], $r->hits);
 }
+
+function test_the_page_view_gets_the_quoting_passages_for_a_preview_account(): void
+{
+    $c = ctx();
+    $plain = find(['author' => 'Augustine', 'limit' => 10], $c);
+    assert_false(isset($plain['structuredContent']) || isset($plain['_meta']), 'nothing for everyone else');
+    $r = find(['author' => 'Augustine', 'limit' => 10],
+        new Context($c->config, $c->limits, $c->log, $c->deadline, false, true));
+    $v = $r['_meta'][Mcp::VIEW_DATA];
+    assert_same($v, $r['_meta'][Mcp::VIEW_DATA]);
+    assert_same('find_quotations_of', $v['tool']);
+    assert_true($v['items'] !== []);
+    assert_contains('[[', $v['items'][0]['text'], 'the sentence that names him marked');
+}

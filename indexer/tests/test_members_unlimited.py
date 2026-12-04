@@ -31,5 +31,22 @@ class Unlimited(unittest.TestCase):
         self.assertEqual(['user_01AAAAAAAAAAAAAAAAAAAAAAAA', 'user_01BBBBBBBBBBBBBBBBBBBBBBBB'], self.m._unlimited())
 
 
+class Preview(unittest.TestCase):
+    """The "preview" list (accounts that see features still being tried out): the same rules."""
+
+    def setUp(self):
+        self.m = load()
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.m.PREVIEW = Path(self.dir.name) / 'preview.txt'
+
+    def test_no_file_means_nobody(self):
+        self.assertEqual([], self.m._preview())
+
+    def test_only_workos_ids_count_and_comments_are_skipped(self):
+        self.m.PREVIEW.write_text('# Matt\nuser_01BBBBBBBBBBBBBBBBBBBBBBBB  # his account\nnot an id\nuser_x;rm\n')
+        self.assertEqual(['user_01BBBBBBBBBBBBBBBBBBBBBBBB'], self.m._preview())
+
+
 if __name__ == '__main__':
     unittest.main()

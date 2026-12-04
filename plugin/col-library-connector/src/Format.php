@@ -890,6 +890,176 @@ final class Format
         return '';
     }
 
+    /** At most this many passages go to the page view from one tool call (the text result has them all). */
+    public const VIEW_ITEMS = 8;
+
+    /**
+     * What the page view (Mcp::VIEW_URI) draws for a quote check, for accounts on the preview list: the verdict and
+     * the passage (viewItem), with the quoted words marked. Nothing here is not already in the text result.
+     * @return array<string,mixed>
+     */
+    public static function quoteView(QuoteResult $r): array
+    {
+        $p = $r->primary;
+        if ($p === null) {
+            return ['view' => 'sources', 'tool' => 'check_quote', 'verdict' => $r->verdict, 'items' => [], 'more' => 0];
+        }
+        $before = Text::oneLine(Text::plain(mb_substr((string) $p['before'], -400)), 400);
+        $words = Text::oneLine(Text::plain((string) $p['text']), 1500);
+        $after = Text::oneLine(Text::plain(mb_substr((string) $p['after'], 0, 400)), 400);
+        $hit = ['id' => $p['passage']['id'], 'work' => $p['work'], 'page_start' => $p['page'], 'page_end' => $p['page_end'],
+                'text' => ($before !== '' ? $before . ' ' : '') . $words . ($after !== '' ? ' ' . $after : '')];
+        // The words the check found, as viewItem cleans them; if the cleaning changed what is around them so they
+        // can't be told apart, the words alone, so that nothing else is ever marked under a verdict.
+        $find = PublicSearch::clean($words);
+        $place = static function (string $text) use ($find, $before): ?array {
+            $from = min(strlen($text), max(0, strlen(PublicSearch::clean($before)) - 8));
+            $i = $find === '' ? false : (strpos($text, $find, $from) ?: strpos($text, $find));
+            return $i === false ? null : [$i, $i + strlen($find)];
+        };
+        if ($place(PublicSearch::clean($hit['text'])) === null) {
+            $hit['text'] = $words;
+        }
+        $item = self::viewItem($hit, static fn (array $h, string $text): ?array => $place($text));
+        return ['view' => 'sources', 'tool' => 'check_quote', 'verdict' => $r->verdict, 'items' => [$item], 'more' => 0];
+    }
+
+    /**
+     * What the page view draws for a list of passages (search results, a passage read, its citations, quotations,
+     * dictionary entries), for accounts on the preview list: each passage's work and page, a short excerpt with the
+     * words to mark in [[ ]], and the scan to look on. Nothing here is not already in the text result.
+     * @param list<array> $hits passages with 'work', 'id', 'text', 'page_start' and 'page_end'
+     * @param (callable(array, string): ?array)|null $mark where to mark in a hit's plain text, as [start, end] byte
+     *        offsets (PublicSearch::phraseSpan, bestSentence), or null for its first sentence
+     * @param array<string,mixed> $extra
+     * @return array<string,mixed>
+     */
+    public static function sourcesView(string $tool, array $hits, ?callable $mark, array $extra = []): array
+    {
+        $items = [];
+        foreach (array_slice($hits, 0, self::VIEW_ITEMS) as $h) {
+            $items[] = self::viewItem($h, $mark);
+        }
+        return ['view' => 'sources', 'tool' => $tool, 'items' => $items, 'more' => max(0, count($hits) - count($items))] + $extra;
+    }
+
+    /**
+     * Where a passage cites the verse it was found for, for the page view to mark: the sentence holding the first
+     * chapter and verse of $h['cites'] ("Rom 8:28") as printed ("viii. 28", "8:28", "8. 28"), or null.
+     * @return array{0: int, 1: int}|null
+     */
+    public static function citationSpan(array $h, string $text): ?array
+    {
+        if (preg_match('/(\d+):(\d+)/', (string) ($h['cites'] ?? ''), $m) !== 1) {
+            return null;
+        }
+        $roman = static function (int $n): string {
+            $out = '';
+            foreach (['c' => 100, 'xc' => 90, 'l' => 50, 'xl' => 40, 'x' => 10, 'ix' => 9, 'v' => 5, 'iv' => 4, 'i' => 1] as $r => $v) {
+                for (; $n >= $v; $n -= $v) {
+                    $out .= $r;
+                }
+            }
+            return $out;
+        };
+        $c = (int) $m[1];
+        $re = '/(?<![\w])(?:' . $c . '|' . $roman($c) . ')\s*[.:,]\s*(?:v(?:er)?\.?\s*)?' . (int) $m[2] . '(?!\d)/iu';
+        if (preg_match($re, $text, $at, PREG_OFFSET_CAPTURE) !== 1) {
+            return null;
+        }
+        // The words a citation goes with usually come before it.
+        return self::sentencesAround($text, $at[0][1], $at[0][1] + strlen($at[0][0]), -1);
+    }
+
+    /**
+     * Where a passage names the writer it was found for (find_quotations_of: $h['credit'], "Augustine saith"), for
+     * the page view to mark: that sentence and, if it is short, what follows it (the words quoted), or null.
+     * @return array{0: int, 1: int}|null
+     */
+    public static function creditSpan(array $h, string $text): ?array
+    {
+        $credit = PublicSearch::clean((string) ($h['credit'] ?? ''));
+        $at = $credit === '' ? false : strpos($text, $credit);
+        return $at === false ? null : self::sentencesAround($text, $at, $at + strlen($credit), 1);
+    }
+
+    /**
+     * The sentences of $text holding bytes [$from, $to), with more on one side ($dir -1 before, 1 after) while that
+     * is too short to mean much alone: "Rom. viii. 28" is three sentences to PublicSearch::sentences. Null if none.
+     * @return array{0: int, 1: int}|null
+     */
+    private static function sentencesAround(string $text, int $from, int $to, int $dir): ?array
+    {
+        $sent = PublicSearch::sentences($text);
+        $k = $j = null;
+        foreach ($sent as $i => [$s, $e]) {
+            if ($k === null && $from < $e) {
+                $k = $i;
+            }
+            if ($s < $to) {
+                $j = $i;
+            }
+        }
+        if ($k === null || $j === null) {
+            return null;
+        }
+        $j = max($k, $j);
+        [$s, $e] = [$sent[$k][0], $sent[$j][1]];
+        while ($e - $s < 60) {
+            $back = $k > 0 && $e - $sent[$k - 1][0] <= 320;
+            $on = $j + 1 < count($sent) && $sent[$j + 1][1] - $s <= 320;
+            // The side asked for first, the other when that side has nothing (a heading at the top of a passage).
+            if ($back && ($dir < 0 || !$on)) {
+                $s = $sent[--$k][0];
+            } elseif ($on) {
+                $e = $sent[++$j][1];
+            } else {
+                break;
+            }
+        }
+        return [$s, $e];
+    }
+
+    /**
+     * One passage for the page view: its work, page, an excerpt (PublicSearch::excerpt) with the words to mark in
+     * [[ ]], the Internet Archive scan to find them on (null when the work has none) and where its text came from.
+     * A work used by permission gets no text and no scan, only its official copy.
+     * @param (callable(array, string): ?array)|null $mark
+     * @return array<string,mixed>
+     */
+    public static function viewItem(array $h, ?callable $mark): array
+    {
+        $w = $h['work'];
+        $page = ($h['page_start'] ?? null) !== null && $h['page_start'] !== '' ? (string) $h['page_start'] : null;
+        $end = ($h['page_end'] ?? null) !== null && $h['page_end'] !== '' ? (string) $h['page_end'] : null;
+        $source = (string) ($w['source_url'] ?? '');
+        $item = ['ref' => isset($h['id']) ? 'P' . $h['id'] : null,
+                 'author' => Text::oneLine((string) $w['author'], 200),
+                 'title' => Text::oneLine($w['title'] !== '' ? (string) $w['title'] : 'Untitled', 300),
+                 'year' => $w['year'] !== null ? (int) $w['year'] : null,
+                 'page' => $page, 'page_end' => $end,
+                 'source' => preg_match('~^https://~i', $source) === 1 ? Text::oneLine($source, 500) : null];
+        if (self::isLicensed($w)) {
+            return $item + ['licensed' => true, 'text' => '', 'ocr' => false, 'scan' => null];
+        }
+        // A heading some typed-up sermons carry ("[Text: Romans 8:28]") is not printed on the scan.
+        $text = trim((string) preg_replace('/\[Text: [^\]\n]{1,80}\]\s*/u', '', PublicSearch::clean((string) $h['text'])));
+        $span = $mark !== null ? $mark($h, $text) : null;
+        $span ??= PublicSearch::sentences($text)[0] ?? null;
+        $ex = PublicSearch::excerpt($text, $span);
+        $marked = $span !== null ? substr($text, $span[0], $span[1] - $span[0]) : '';
+        $id = self::archiveId($source);
+        $scan = null;
+        if ($id !== null) {
+            // Five words to search the scan for, from the marked words if they have a run of them, else from the rest
+            // of the passage (the page view looks for the marked words themselves first: ScanPage.find).
+            $phrase = self::scanPhrase($marked) ?: self::scanPhrase($text);
+            $link = self::scanLink($w, $page, $phrase) ?? ['kind' => 'book', 'url' => "https://archive.org/details/$id"];
+            $scan = ['ids' => [$id], 'phrase' => $phrase, 'url' => $link['url'], 'kind' => $link['kind']];
+        }
+        return $item + ['licensed' => false, 'text' => $ex['text'], 'ocr' => Quote::fromScan($w), 'scan' => $scan];
+    }
+
     /** The Internet Archive item name of a "https://archive.org/details/<id>" address, or null. */
     public static function archiveId(string $url): ?string
     {

@@ -245,6 +245,40 @@ final class RateLimit
         }
     }
 
+    /**
+     * The page finder's lookups (Scan) for one website visitor: its own counters, apart from the public search and
+     * checker, so looking at pages never uses up anyone's searches. Returns null (counted) or [limit, message,
+     * seconds to wait].
+     */
+    public function takeScan(string $visitor, int $perMinute, int $allPerMinute): ?array
+    {
+        $now = $this->now();
+        $minute = intdiv($now, 60);
+        $wait = 60 - $now % 60;
+        $visitor = preg_match('/^[0-9a-f]{1,64}$/D', $visitor) === 1 ? $visitor : 'unknown';
+        try {
+            return $this->write(function (\PDO $db) use ($visitor, $perMinute, $allPerMinute, $minute, $wait): ?array {
+                $all = $this->value($db, 'scan_minute', $minute);
+                if ($this->value($db, "scan_visitor_minute:$visitor", $minute) >= $perMinute) {
+                    return ['visitor_minute', "That's a lot of pages in one minute. Wait about $wait seconds, then try again.", $wait];
+                }
+                if ($all >= $allPerMinute) {
+                    return ['minute', "Finding pages is busy right now. Wait about $wait seconds, then try again.", $wait];
+                }
+                if ($all === 0) {
+                    $db->prepare("DELETE FROM counters WHERE (name = 'scan_minute' OR name LIKE 'scan^_visitor^_minute:%' ESCAPE '^')
+                        AND period < ?")->execute([$minute]);
+                }
+                $this->add($db, 'scan_minute', $minute, 1);
+                $this->add($db, "scan_visitor_minute:$visitor", $minute, 1);
+                return null;
+            });
+        } catch (\Throwable $e) {
+            $this->log?->error('ratelimit_unavailable', ['op' => 'takeScan', 'error' => $e->getMessage()]);
+            return ['unavailable', 'Finding pages is not available right now. Please try again in a few minutes.', 60];
+        }
+    }
+
     /** Passages of documents used by permission one person may be given per UTC day. */
     public function licensedPerDay(): int
     {

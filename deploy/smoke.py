@@ -7,7 +7,7 @@ so it never appears on a command line or in output.
 Checks initialize (and serverInfo.version ending in +EXPECTED_REVISION if given), tools/list, a meaning
 search, an exact search, read_passage on the first result, find_works, read_scripture, check_quote with KNOWN_QUOTES
 (quotations whose right answer was confirmed against the library by hand, so a release that gets one wrong fails here),
-the website's library search (POST /search: an answer for the website's Origin, 403 for another), and that the retired
+the website's library search (POST /search: an answer for the website's Origin, 403 for another), the page finder (POST /scan: a page for the website's Origin, 403 for another), and that the retired
 public checker (POST /check, off since 2026-11-16) answers 404. Exit 0 if all pass.
 """
 import hashlib
@@ -183,6 +183,13 @@ def main():
           and '[[' in (first.get('text') or ''), f"{code} {len(hits)} hits {first.get('author') or d.get('error', '')}"[:90])
     code, d, acao = public_check(base, 'https://example.com', {'q': 'assurance of salvation'}, '/search')
     check('public search, other site', code == 403 and acao is None, str(code))
+    # The page finder (POST /scan): Watson's Body of Divinity, a sideways microfilm scan, from the library's own copy.
+    code, d, acao = public_check(base, site, {'id': 'bim_early-english-books-1641-1700_a-body-of-practical-divi_watson-thomas_1692',
+                                              'w': 'To me to live is Christ, i.e. Christ is the Principle of my Life.'}, '/scan')
+    check('page finder', code == 200 and acao == site and d.get('leaf') == 179 and d.get('rot') == 270
+          and len(d.get('lines') or []) >= 1 and 'words' not in d, f"{code} {d.get('leaf') or d.get('why', '')}")
+    code, d, acao = public_check(base, 'https://example.com', {'id': 'x', 'w': 'in the beginning'}, '/scan')
+    check('page finder, other site', code == 403 and acao is None, str(code))
     for i, (name, args, verdict, author) in enumerate(KNOWN_QUOTES):
         _, r = call(url, {'jsonrpc': '2.0', 'id': 30 + i, 'method': 'tools/call',
                           'params': {'name': 'check_quote', 'arguments': args}})

@@ -384,6 +384,33 @@ function test_paused_accounts_are_refused_with_their_own_message(): void
     assert_true($o->isPaused(SUB), 'a JSON object of ids still counts its values');
 }
 
+function test_a_preview_account_is_marked_and_nothing_else_changes(): void
+{
+    $with = function (array $list): OAuth {
+        $dir = col_tmpdir('oauth');
+        file_put_contents("$dir/members.json", json_encode($list));
+        return new OAuth(['members_only' => false] + settings($dir), $dir,
+            fn (): string => json_encode(['keys' => [keypair('k1')[1]]]), fn (): int => NOW);
+    };
+    $o = $with(['members' => [], 'blocked' => [], 'preview' => [SUB, 'not an id']]);
+    assert_true($o->isPreview(SUB));
+    assert_false($o->isPreview('not an id'));
+    $p = $o->principal(SUB);
+    assert_true($p['preview']);
+    assert_same('open', $p['pool'], 'limits and pool as for anyone else');
+    assert_false(isset($p['unlimited']));
+    // Not on the list, or no list: no preview.
+    assert_false(isset($with(['members' => [], 'blocked' => []])->principal(SUB)['preview']));
+    // Blocked still wins.
+    assert_false($with(['members' => [], 'blocked' => [SUB], 'preview' => [SUB]])->allowed(SUB));
+    // A "preview" that isn't a list previews nothing and switches off nothing else.
+    $before = strlen(col_error_log());
+    $o = $with(['members' => [], 'blocked' => [SUB], 'preview' => 'oops']);
+    assert_false($o->isPreview(SUB));
+    assert_false($o->allowed(SUB));
+    assert_contains('"preview" in the member list', substr(col_error_log(), $before));
+}
+
 function test_an_unlimited_account_gets_no_per_person_limits_and_no_pool(): void
 {
     $with = function (array $list): OAuth {

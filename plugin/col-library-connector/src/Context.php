@@ -16,6 +16,7 @@ final class Context
         public readonly Log $log,
         public readonly float $deadline,   // microtime(true) by which the tool must finish
         public readonly bool $owner = false,   // the request came with the owner's url_key (Http::process)
+        public readonly bool $preview = false,   // a signed-in account on homebox's "preview" list (OAuth::principal)
     ) {
     }
 

@@ -80,6 +80,27 @@ final class Mcp
 
     /** Reading counts for the owner key (RateLimit::readingReport); not a tool, not listed. */
     public const READING_METHOD = 'library/reading';
+    /** The owner key's view of the last requests from preview accounts (method, app name, status; never arguments). */
+    public const PREVIEW_TRACE_METHOD = 'library/preview-trace';
+    private const PREVIEW_TRACE_FILE = 'preview-trace.jsonl';
+    private const PREVIEW_TRACE_BYTES = 200_000;
+
+    /**
+     * The page view (MCP Apps, extension io.modelcontextprotocol/ui): a small page the AI app shows with a tool's
+     * result, drawing the scanned page with the quoted words marked. Only accounts on homebox's "preview" list see it
+     * (Context::preview): for everyone else tools/list, results and capabilities are unchanged.
+     */
+    public const VIEW_URI = 'ui://christian-open-library/page-view.html';
+    public const VIEW_MIME = 'text/html;profile=mcp-app';
+    /** The one tool that carries the page view (Tools::showPageDefinition), so an answer gets at most one card. */
+    public const VIEW_TOOL = 'show_page';
+    /** The key in a show_page call's own _meta where the page view reports what the app gave it (booleans only). */
+    public const VIEW_PROBE = 'christian-open-library/probe';
+    private const PROBE_KEYS = ['result', 'meta', 'structured', 'content', 'input', 'ref'];
+    /** The key in a tool result's _meta that holds what the page view draws. */
+    public const VIEW_DATA = 'christian-open-library/view';
+    /** MCP's error code for a resource that does not exist. */
+    public const RESOURCE_NOT_FOUND = -32002;
 
     /** initialize / server/discover instructions (claude.ai currently does not pass them to the model). */
     public const INSTRUCTIONS = 'The Christian Open Library: over 9,200 public-domain works, mostly Christian, from the '
@@ -275,15 +296,28 @@ final class Mcp
                 case 'server/discover':
                     $result = [
                         'supportedVersions' => self::supportedVersions(),
-                        'capabilities' => self::capabilities(),
+                        'capabilities' => self::capabilities($ctx->preview),
                         'instructions' => self::INSTRUCTIONS,
                         'ttlMs' => self::LIST_TTL_MS,
-                        'cacheScope' => 'public',
+                        'cacheScope' => $ctx->preview ? 'private' : 'public',
                     ];
                     $error = null;
                     break;
                 case 'tools/list':
-                    [$result, $error] = $this->listTools($params, true);
+                    [$result, $error] = $this->listTools($params, true, $ctx);
+                    break;
+                case 'resources/list':
+                case 'resources/read':
+                case 'resources/templates/list':
+                    if (!$ctx->preview) {   // the same answer as any unknown method
+                        return $this->fail($ctx, 404, $idJson, self::METHOD_NOT_FOUND, 'Method not found: ' . self::clip($method));
+                    }
+                    [$result, $error] = $this->resources($method, $params);
+                    if ($result !== null) {
+                        // 2026-07-28 requires caching hints on resources/list and resources/read (claude.ai would not
+                        // show the page view without them). Private: only preview accounts get these.
+                        $result += ['ttlMs' => self::LIST_TTL_MS, 'cacheScope' => 'private'];
+                    }
                     break;
                 case 'tools/call':
                     $nameError = self::checkMcpName($headers, $params);
@@ -294,6 +328,13 @@ final class Mcp
                     break;
                 case 'subscriptions/listen':
                     return $this->listen($params, $idJson, $ctx);
+                case self::PREVIEW_TRACE_METHOD:
+                    if (!$ctx->owner) {   // the same answer as any unknown method
+                        return $this->fail($ctx, 404, $idJson, self::METHOD_NOT_FOUND, 'Method not found: ' . self::clip($method));
+                    }
+                    $result = ['lines' => self::previewTrace($ctx)];
+                    $error = null;
+                    break;
                 case self::READING_METHOD:
                     if (!$ctx->owner) {   // the same answer as any unknown method
                         return $this->fail($ctx, 404, $idJson, self::METHOD_NOT_FOUND, 'Method not found: ' . self::clip($method));
@@ -388,14 +429,19 @@ final class Mcp
             [$result, $error] = match ($method) {
                 'initialize' => $inBatch
                     ? [null, [self::INVALID_REQUEST, 'Invalid Request: initialize must not be part of a JSON-RPC batch']]
-                    : $this->initialize($params),
+                    : $this->initialize($params, $ctx),
                 'ping' => [new \stdClass(), null],
-                'tools/list' => $this->listTools($params, false),
+                'tools/list' => $this->listTools($params, false, $ctx),
+                'resources/list', 'resources/read', 'resources/templates/list' => $ctx->preview
+                    ? $this->resources($method, $params)
+                    : [null, [self::METHOD_NOT_FOUND, 'Method not found: ' . self::clip($method)]],
                 'tools/call' => $this->callTool($params, $ctx),
                 // The owner key only (homebox's deploy/reading.py); anyone else gets "Method not found" like any unknown method.
+                self::PREVIEW_TRACE_METHOD => $ctx->owner ? [['lines' => self::previewTrace($ctx)], null]
+                    : [null, [self::METHOD_NOT_FOUND, 'Method not found: ' . self::clip($method)]],
                 self::READING_METHOD => $ctx->owner ? [$ctx->limits->readingReport(), null]
                     : [null, [self::METHOD_NOT_FOUND, 'Method not found: ' . self::clip($method)]],
-                // logging/setLevel, resources/*, prompts/*, completion/*: capabilities not declared.
+                // logging/setLevel, prompts/*, completion/*, and resources/* outside the preview: not declared.
                 default => [null, [self::METHOD_NOT_FOUND, 'Method not found: ' . self::clip($method)]],
             };
             $json = $error === null ? self::resultJson($idJson, $result) : self::errorJson($idJson, $error[0], $error[1]);
@@ -410,7 +456,7 @@ final class Mcp
     }
 
     /** initialize: echo the client's version if it is a legacy version we speak, else offer our latest. */
-    private function initialize(?\stdClass $params): array
+    private function initialize(?\stdClass $params, Context $ctx): array
     {
         $requested = $params?->protocolVersion ?? null;
         if (!is_string($requested) || $requested === '') {
@@ -422,7 +468,7 @@ final class Mcp
         $this->trace['client'] = self::clientName($params->clientInfo ?? null);
         return [[
             'protocolVersion' => $version,
-            'capabilities' => self::capabilities(),
+            'capabilities' => self::capabilities($ctx->preview),
             'serverInfo' => self::serverInfo(),
             'instructions' => self::INSTRUCTIONS,
         ], null];
@@ -469,19 +515,121 @@ final class Mcp
     // ----------------------------------------------------------------------------------------------
     // Tools (both eras)
 
-    private function listTools(?\stdClass $params, bool $modern): array
+    private function listTools(?\stdClass $params, bool $modern, Context $ctx): array
     {
         $cursor = $params?->cursor ?? null;
         if ($cursor !== null && $cursor !== '') {
             // All tools come in one page, so no cursor is ever handed out.
             return [null, [self::INVALID_PARAMS, 'Invalid params: unknown cursor']];
         }
-        $result = ['tools' => array_values($this->toolsByName())];
+        $tools = array_values($this->toolsByName());
+        $show = $this->showTool($ctx);
+        if ($show !== null) {
+            $tools[] = self::withView($show);
+        }
+        $result = ['tools' => $tools];
         if ($modern) {
             $result['ttlMs'] = self::LIST_TTL_MS;
-            $result['cacheScope'] = 'public';
+            $result['cacheScope'] = $ctx->preview ? 'private' : 'public';
         }
         return [$result, null];
+    }
+
+    /** show_page's definition for an account on the preview list, else null (no one else is ever offered it). */
+    private function showTool(Context $ctx): ?array
+    {
+        $tools = $this->tools;
+        return $ctx->preview && method_exists($tools, 'showPageDefinition') ? self::jsonObjects($tools::showPageDefinition()) : null;
+    }
+
+    /**
+     * What the page view says the app gave it, when it calls show_page itself (params._meta VIEW_PROBE): which of
+     * a result, its _meta, structuredContent and content, the tool's arguments and a ref it got, as "result,meta,...".
+     * Booleans only, never words. null for a call from the AI.
+     */
+    private static function probe(?\stdClass $params): ?string
+    {
+        $p = $params?->_meta?->{self::VIEW_PROBE} ?? null;
+        if (!$p instanceof \stdClass) {
+            return null;
+        }
+        $got = array_filter(self::PROBE_KEYS, static fn (string $k): bool => ($p->$k ?? null) === true);
+        return 'view:' . implode(',', $got);
+    }
+
+    /** A tool definition that names the page view, under both the current and the older (flat) _meta key. */
+    private static function withView(array $tool): array
+    {
+        $meta = $tool['_meta'] ?? [];
+        $meta = $meta instanceof \stdClass ? (array) $meta : (is_array($meta) ? $meta : []);
+        $meta['ui'] = ['resourceUri' => self::VIEW_URI];
+        $meta['ui/resourceUri'] = self::VIEW_URI;
+        $tool['_meta'] = $meta;
+        return $tool;
+    }
+
+    /** resources/list, resources/read and resources/templates/list for the preview: the page view only. */
+    private function resources(string $method, ?\stdClass $params): array
+    {
+        if ($method === 'resources/read') {
+            $this->trace['uri'] = ($params->uri ?? null) === self::VIEW_URI ? 'page-view' : 'other';
+        }
+        if ($method === 'resources/templates/list') {
+            return [['resourceTemplates' => []], null];
+        }
+        $ui = self::viewMeta() + self::claudeDomain((string) ($this->trace['client'] ?? ''), $_SERVER);
+        // For the preview trace: which host and path Claude's domain was made from (a personal link's key is not kept).
+        $this->trace['host'] = substr(preg_replace('/[^a-z0-9.:-]/i', '?', (string) ($_SERVER['HTTP_HOST'] ?? '')), 0, 60);
+        $this->trace['path'] = in_array($p = (string) ($_SERVER['REQUEST_URI'] ?? ''), ['/mcp', '/mcp/'], true) ? $p : 'other';
+        $this->trace['domain'] = $ui['domain'] ?? null;
+        if ($method === 'resources/list') {
+            return [['resources' => [['uri' => self::VIEW_URI, 'name' => 'page-view', 'title' => 'Scanned page',
+                'description' => 'Shows the scanned page a quotation was found on, with the words marked.',
+                'mimeType' => self::VIEW_MIME, '_meta' => ['ui' => $ui]]]], null];
+        }
+        $uri = $params?->uri ?? null;
+        if ($uri !== self::VIEW_URI) {
+            return [null, [self::RESOURCE_NOT_FOUND, 'Resource not found']];
+        }
+        return [['contents' => [['uri' => self::VIEW_URI, 'mimeType' => self::VIEW_MIME, 'text' => self::viewHtml(),
+            '_meta' => ['ui' => $ui]]]], null];
+    }
+
+    /**
+     * For Claude only: the sandbox origin Claude checks the view against, {hash}.claudemcpcontent.com, where hash is the
+     * first 32 hex characters of the SHA-256 of the connector URL as the person added it (this request's own URL).
+     * Claude shows "There was a problem displaying content" when it is missing or wrong (seen 12-04 on claude.ai).
+     * Other apps get nothing here.
+     */
+    public static function claudeDomain(string $client, array $server): array
+    {
+        $host = (string) ($server['HTTP_HOST'] ?? '');
+        $uri = (string) ($server['REQUEST_URI'] ?? '');
+        if (!preg_match('/claude|anthropic/i', $client) || !preg_match('/^[a-z0-9.-]+$/i', $host) || $uri === '' || $uri[0] !== '/') {
+            return [];
+        }
+        return ['domain' => substr(hash('sha256', 'https://' . strtolower($host) . $uri), 0, 32) . '.claudemcpcontent.com'];
+    }
+
+    /**
+     * Where the page view may reach: archive.org for an item's server (metadata), the item's own server for
+     * search inside the book (ia*.us.archive.org today; other archive.org servers too, so a moved item still
+     * works), and the IIIF image server for the page picture.
+     * Everything is fetched by the reader's AI app, never by this server.
+     */
+    public static function viewMeta(): array
+    {
+        return ['csp' => ['connectDomains' => ['https://archive.org', 'https://*.archive.org'],
+                          'resourceDomains' => ['https://iiif.archive.org']],
+                'prefersBorder' => true];
+    }
+
+    /** The page view's HTML: page-view.html with scanpage.js (the website's own copy, unchanged) put inside. */
+    public static function viewHtml(): string
+    {
+        $html = (string) file_get_contents(__DIR__ . '/page-view.html');
+        $js = (string) file_get_contents(__DIR__ . '/scanpage.js');
+        return str_replace('/*SCANPAGE*/', str_replace('</script', '<\\/script', $js), $html);
     }
 
     /** tools/call: argument checks, rate limit, then Tools::call. Returns [result, error]. */
@@ -500,8 +648,11 @@ final class Mcp
         } else {
             return [null, [self::INVALID_PARAMS, 'Invalid params: arguments must be an object']];
         }
-        if (!isset($this->toolsByName()[$name])) {
+        if (!isset($this->toolsByName()[$name]) && ($name !== self::VIEW_TOOL || $this->showTool($ctx) === null)) {
             return [null, [self::INVALID_PARAMS, 'Unknown tool: ' . self::clip($name, 64)]];
+        }
+        if ($name === self::VIEW_TOOL) {
+            $this->trace['probe'] = self::probe($params);
         }
         if (in_array($name, self::FILTER_TOOLS, true)) {
             $this->trace['filters'] = self::filtersUsed($args);
@@ -537,6 +688,9 @@ final class Mcp
         $result = ['content' => $out['content'], 'isError' => (bool) ($out['isError'] ?? false)];
         if (array_key_exists('structuredContent', $out)) {
             $result['structuredContent'] = $out['structuredContent'];
+        }
+        if (is_array($out['_meta'] ?? null) && $out['_meta'] !== []) {
+            $result['_meta'] = $out['_meta'];
         }
         $this->trace['is_error'] = $result['isError'];
         $this->trace['outcome'] = self::outcome($result);
@@ -609,9 +763,9 @@ final class Mcp
     // ----------------------------------------------------------------------------------------------
     // Helpers
 
-    private static function capabilities(): array
+    private static function capabilities(bool $preview = false): array
     {
-        return ['tools' => ['listChanged' => false]];
+        return ['tools' => ['listChanged' => false]] + ($preview ? ['resources' => ['listChanged' => false]] : []);
     }
 
     /** SERVER_VERSION, plus "+<revision>" when the plugin was deployed with a revision file. */
@@ -724,8 +878,33 @@ final class Mcp
     /** Writes the log line for the message just handled. */
     private function note(Context $ctx, array $fields): void
     {
-        $ctx->log->info('mcp', $this->trace + $fields + ['ms' => (int) round((microtime(true) - $this->t0) * 1000)]);
+        $line = $this->trace + $fields + ['ms' => (int) round((microtime(true) - $this->t0) * 1000)];
+        $ctx->log->info('mcp', $line);
+        if ($ctx->preview) {
+            self::notePreview($ctx, $line);
+        }
         $this->trace = [];
+    }
+
+    /** One line per request from a preview account, so the page view's rollout can be followed (which methods each
+     *  app asks for). Kept small: the file starts over past PREVIEW_TRACE_BYTES. Failures are ignored. */
+    private static function notePreview(Context $ctx, array $line): void
+    {
+        $keep = array_intersect_key($line, array_flip(['era', 'version', 'method', 'client', 'tool', 'status', 'error', 'is_error', 'uri', 'host', 'path', 'domain', 'probe', 'ms']));
+        $path = $ctx->config->stateDir() . '/' . self::PREVIEW_TRACE_FILE;
+        $mode = (@filesize($path) ?: 0) > self::PREVIEW_TRACE_BYTES ? 'w' : 'a';
+        $f = @fopen($path, $mode);
+        if ($f !== false) {
+            @fwrite($f, json_encode(['ts' => gmdate('Y-m-d\TH:i:s\Z')] + $keep, JSON_UNESCAPED_SLASHES) . "\n");
+            @fclose($f);
+        }
+    }
+
+    /** The last 200 lines of the preview trace. */
+    private static function previewTrace(Context $ctx): array
+    {
+        $lines = @file($ctx->config->stateDir() . '/' . self::PREVIEW_TRACE_FILE, FILE_IGNORE_NEW_LINES) ?: [];
+        return array_values(array_map(static fn (string $l): mixed => json_decode($l, true), array_slice($lines, -200)));
     }
 
     private function internalError(Context $ctx, \Throwable $e): void

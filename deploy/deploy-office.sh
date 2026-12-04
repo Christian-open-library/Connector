@@ -6,6 +6,7 @@
 #   deploy/deploy-office.sh release              app code at git HEAD (plugin src + server/www), then smoke
 #   deploy/deploy-office.sh build BUILD_DIR      a finished index (data/build/<id>): upload, check, switch, smoke
 #   deploy/deploy-office.sh links                the personal-links list (hashes only, from deploy/links.py)
+#   deploy/deploy-office.sh scan                 the page finder's copy of the scans' word positions (new or changed files)
 #   deploy/deploy-office.sh members              who may sign in (WorkOS users who are GitHub members; deploy/members.py),
 #                                                with the cost card's costs and gifts (deploy/funding.py)
 #   deploy/deploy-office.sh smoke | status | rollback
@@ -91,6 +92,44 @@ case "${1:-}" in
     python3 -I deploy/smoke.py "$(url_file)" ;;
   links)
     python3 -I deploy/links.py server-json | "${SSH[@]}" "$HOST" links ;;
+  scan)
+    # The page finder's copy of where the words sit on each scanned page (built on homebox: SCAN_BOOKS, default
+    # /mnt/photos/library-work/scan-words/book). Sends only files new or changed since the last send (listed in
+    # data/deployed-scan.json), a few MB/s at most, then the server checks them and puts them in place.
+    books=${SCAN_BOOKS:-/mnt/photos/library-work/scan-words/book}
+    tmp=$(mktemp); trap 'rm -f "$tmp" "$tmp.json"' EXIT
+    python3 -I - "$books" data/deployed-scan.json "$tmp" <<'PY'
+import json, os, sys
+books, sent_path, out = sys.argv[1:4]
+try:
+    sent = json.load(open(sent_path))
+except (OSError, ValueError):
+    sent = {}
+new = {}
+for f in sorted(os.listdir(books)):
+    if f.endswith('.scan'):
+        st = os.stat(os.path.join(books, f))
+        if sent.get(f) != [st.st_size, int(st.st_mtime)]:
+            new[f] = [st.st_size, int(st.st_mtime)]
+open(out, 'w').write(''.join(f + '\n' for f in new))
+json.dump(new, open(out + '.json', 'w'))   # as listed: a file rebuilt while sending is sent again next time
+print(len(new), 'to send')
+PY
+    if [ -s "$tmp" ]; then
+        rsync -t --chmod=Fu=rw,Fg=,Fo= --bwlimit="${SCAN_KBPS:-3000}" --files-from="$tmp" -e "${SSH[*]}" "$books/" "$HOST:scan/"
+    fi
+    "${SSH[@]}" "$HOST" scan-copy
+    python3 -I - "$books" data/deployed-scan.json "$tmp" <<'PY'
+import json, os, sys
+books, sent_path, done = sys.argv[1:4]
+try:
+    sent = json.load(open(sent_path))
+except (OSError, ValueError):
+    sent = {}
+sent.update(json.load(open(done + '.json')))
+json.dump(sent, open(sent_path, 'w'), indent=0, sort_keys=True)
+PY
+    ;;
   members)
     # One run at a time, and no run longer than 10 minutes: sign-up is open, and members.py asks the
     # sign-in service about every account. A run that is cut off sends nothing, so the server keeps its list.

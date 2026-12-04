@@ -1,0 +1,25 @@
+#!/bin/bash
+# library-scan-copy: put the scan word files homebox uploaded (incoming/scan/ID.scan) in place for the page finder
+# (POST /scan reads /srv/library/scan). Runs as libdeploy through library-deploy-shell ("scan-copy"). Each file is
+# checked (its name, a plain file, at most 64 MB, the scan file's first bytes) and moved in whole, so a lookup reads
+# either the old file or the new one; a file that fails is deleted. Installed by deploy/office/scan-copy-2026-12-04.sh.
+set -u
+umask 027
+IN=/srv/library/incoming/scan
+DST=/srv/library/scan
+die() { echo "library-scan-copy: $*" >&2; exit 1; }
+[ -d "$DST" ] && [ ! -L "$DST" ] || die "no $DST"
+n=0; bad=0
+if [ -d "$IN" ] && [ ! -L "$IN" ]; then
+  for f in "$IN"/*.scan; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    b=$(basename -- "$f" .scan)
+    if [[ ! "$b" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$ ]] || [ -L "$f" ] || [ ! -f "$f" ] \
+       || [ "$(stat -c %s -- "$f")" -gt 67108864 ] || [ "$(head -c 7 -- "$f")" != '{"v":1,' ]; then
+      rm -f -- "$f"; bad=$((bad + 1)); continue
+    fi
+    chgrp libsrv -- "$f" && chmod 640 -- "$f" && mv -f -- "$f" "$DST/$b.scan" || die "could not move $b"
+    n=$((n + 1))
+  done
+fi
+echo "scan: $n put in place, $bad refused; $(find "$DST" -maxdepth 1 -name '*.scan' | wc -l) in all, $(du -sh "$DST" | cut -f1) used, $(df -h --output=avail /srv/library | tail -1 | tr -d ' ') free"

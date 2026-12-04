@@ -151,6 +151,43 @@ function modern(string $method, array $params = [], mixed $id = 1, array $header
     return post(req($method, $params, $id), $headers + modern_headers($method, $name), $ctx);
 }
 
+/** A Context for an account on the preview list (OAuth::isPreview). */
+function ctx_preview(): Context
+{
+    $c = ctx();
+    return new Context($c->config, $c->limits, $c->log, microtime(true) + 25, false, true);
+}
+
+/** The stub tools plus show_page, the one tool that carries the page view (Mcp::VIEW_TOOL). */
+final class ViewStubTools
+{
+    public static ?array $lastCall = null;
+
+    public static function definitions(): array
+    {
+        return StubTools::definitions();
+    }
+
+    public static function showPageDefinition(): array
+    {
+        return ['name' => 'show_page', 'description' => 'Show a page.', 'inputSchema' => ['type' => 'object']];
+    }
+
+    public static function call(string $name, array $arguments, Context $ctx): array
+    {
+        self::$lastCall = [$name, $arguments];
+        return ['content' => [['type' => 'text', 'text' => 'shown']], 'isError' => false,
+            'structuredContent' => ['view' => 'sources', 'tool' => 'show_page', 'items' => []],
+            '_meta' => [Mcp::VIEW_DATA => ['view' => 'sources']]];
+    }
+}
+
+function post_view(mixed $body, array $headers, Context $ctx): Response
+{
+    $raw = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    return (new Mcp(ViewStubTools::class))->handle('POST', $headers + ['Content-Type' => 'application/json'], $raw, $ctx);
+}
+
 // ------------------------------------------------------------------------------------------------
 // Legacy era
 
@@ -752,4 +789,76 @@ function test_real_tool_definitions_conform(): void
         }
     }
     assert_not_contains('"properties":[]', $r->body);
+}
+
+// ------------------------------------------------------------------------------------------------
+// The page view (MCP Apps), for accounts on the preview list only
+
+function test_page_view_is_invisible_without_preview(): void
+{
+    $h = ['MCP-Protocol-Version' => '2025-06-18'];
+    $init = result_of(post_view(req('initialize', ['protocolVersion' => '2025-06-18', 'capabilities' => new \stdClass(),
+        'clientInfo' => ['name' => 't', 'version' => '1']]), [], ctx()));
+    assert_same(['tools' => ['listChanged' => false]], $init['capabilities']);
+    $tools = result_of(post_view(req('tools/list'), $h, ctx()))['tools'];
+    foreach ($tools as $t) {
+        assert_false(isset($t['_meta']), "no _meta on {$t['name']} without the preview");
+    }
+    assert_false(in_array('show_page', array_column($tools, 'name'), true), 'no show_page without the preview');
+    error_of(post_view(req('tools/call', ['name' => 'show_page', 'arguments' => ['ref' => 'P1']]), $h, ctx()), 200, -32602);
+    foreach (['resources/list', 'resources/read', 'resources/templates/list'] as $m) {
+        error_of(post_view(req($m, ['uri' => Mcp::VIEW_URI]), $h, ctx()), 200, -32601);
+    }
+    // Modern era: the same answers, and the tool list may still be cached for everyone.
+    $mh = modern_headers('resources/read');
+    error_of(post_view(req('resources/read', ['uri' => Mcp::VIEW_URI, '_meta' => meta()]), $mh, ctx()), 404, -32601);
+    $r = result_of(post_view(req('tools/list', ['_meta' => meta()]), modern_headers('tools/list'), ctx()));
+    assert_same('public', $r['cacheScope']);
+}
+
+function test_page_view_for_a_preview_account(): void
+{
+    $h = ['MCP-Protocol-Version' => '2025-06-18'];
+    $init = result_of(post_view(req('initialize', ['protocolVersion' => '2025-06-18', 'capabilities' => new \stdClass(),
+        'clientInfo' => ['name' => 't', 'version' => '1']]), [], ctx_preview()));
+    assert_same(['listChanged' => false], $init['capabilities']['resources']);
+    $tools = result_of(post_view(req('tools/list'), $h, ctx_preview()))['tools'];
+    $byName = array_column($tools, null, 'name');
+    assert_same(Mcp::VIEW_URI, $byName['show_page']['_meta']['ui']['resourceUri']);
+    assert_same(Mcp::VIEW_URI, $byName['show_page']['_meta']['ui/resourceUri']);
+    foreach ($tools as $t) {
+        assert_true($t['name'] === 'show_page' || !isset($t['_meta']), "{$t['name']} unchanged: one card per answer at most");
+    }
+    $list = result_of(post_view(req('resources/list'), $h, ctx_preview()))['resources'];
+    assert_same([Mcp::VIEW_URI], array_column($list, 'uri'));
+    assert_same(Mcp::VIEW_MIME, $list[0]['mimeType']);
+    $read = result_of(post_view(req('resources/read', ['uri' => Mcp::VIEW_URI]), $h, ctx_preview()));
+    $c = $read['contents'][0];
+    assert_same(Mcp::VIEW_URI, $c['uri']);
+    assert_same('text/html;profile=mcp-app', $c['mimeType']);
+    assert_true(str_starts_with($c['text'], '<!doctype html>'), 'a whole HTML document');
+    assert_contains('window.ScanPage', $c['text']);
+    assert_not_contains('/*SCANPAGE*/', $c['text']);
+    assert_same(1, substr_count($c['text'], '</script>') - substr_count($c['text'], '<script>') + 1, 'script tags balanced');
+    assert_same(['https://iiif.archive.org'], $c['_meta']['ui']['csp']['resourceDomains']);
+    assert_same(['https://archive.org', 'https://*.archive.org'], $c['_meta']['ui']['csp']['connectDomains']);
+    error_of(post_view(req('resources/read', ['uri' => 'ui://christian-open-library/other.html']), $h, ctx_preview()), 200, -32002);
+    assert_same(['resourceTemplates' => []], result_of(post_view(req('resources/templates/list'), $h, ctx_preview())));
+    // A tool's structuredContent reaches the AI app.
+    $call = result_of(post_view(req('tools/call', ['name' => 'show_page', 'arguments' => ['ref' => 'P1']]), $h, ctx_preview()));
+    assert_same(['show_page', ['ref' => 'P1']], ViewStubTools::$lastCall);
+    assert_same('sources', $call['structuredContent']['view']);
+    assert_same(['view' => 'sources'], $call['_meta'][Mcp::VIEW_DATA], 'the view data in _meta reaches the AI app');
+    // Modern era: resources/read works and the tool list is cached for this account only.
+    $r = result_of(post_view(req('resources/read', ['uri' => Mcp::VIEW_URI, '_meta' => meta()]), modern_headers('resources/read'), ctx_preview()));
+    assert_same(Mcp::VIEW_MIME, $r['contents'][0]['mimeType']);
+    // 2026-07-28: resources/read and resources/list carry resultType and caching hints.
+    assert_same('complete', $r['resultType']);
+    assert_true(is_int($r['ttlMs']) && $r['ttlMs'] >= 0);
+    assert_same('private', $r['cacheScope']);
+    $r = result_of(post_view(req('resources/list', ['_meta' => meta()]), modern_headers('resources/list'), ctx_preview()));
+    assert_same('private', $r['cacheScope']);
+    assert_true(is_int($r['ttlMs']));
+    $r = result_of(post_view(req('tools/list', ['_meta' => meta()]), modern_headers('tools/list'), ctx_preview()));
+    assert_same('private', $r['cacheScope']);
 }

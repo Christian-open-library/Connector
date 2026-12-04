@@ -1,6 +1,6 @@
 # Security reviews
 
-*Newest first: 4 December 2026 (church tools get a connector link, not a key); 3 December 2026 (keys for free church tools); 29 November 2026 (no per-person limits for the founder's account); 24 November 2026 (a closer look at heavy accounts); 23 November 2026 (which search settings missed); 22 November 2026 (password sign-in and a 12-month log limit); 20 November 2026, later (the tradition filter and Bible-verse order); 20 November 2026 (search fixes after a round of testing); 19 November 2026, later (a church's own documents first); 19 November 2026 (a daily reading limit); 16 November 2026 (the Browse page's search in the books, and before it the library search on the website); 14 November 2026 (the quotation checker on the
+*Newest first: 4 December 2026, later (the page finder); 4 December 2026 (church tools get a connector link, not a key); 3 December 2026 (keys for free church tools); 29 November 2026 (no per-person limits for the founder's account); 24 November 2026 (a closer look at heavy accounts); 23 November 2026 (which search settings missed); 22 November 2026 (password sign-in and a 12-month log limit); 20 November 2026, later (the tradition filter and Bible-verse order); 20 November 2026 (search fixes after a round of testing); 19 November 2026, later (a church's own documents first); 19 November 2026 (a daily reading limit); 16 November 2026 (the Browse page's search in the books, and before it the library search on the website); 14 November 2026 (the quotation checker on the
 website; everything changed since 10 November)
 and 10 November 2026 (the whole connector). An earlier review of the first version ran on 8–9 November. All were carried out with Claude,
 Anthropic's AI; none was an outside audit.*
@@ -15,6 +15,23 @@ Anthropic's AI; none was an outside audit.*
   bodies that own them (limited per search and per person). It keeps no copy of your conversations or
   documents and doesn't log what you search for. Sign-in accounts are held by WorkOS. Details:
   [what happens to your question](https://christianopenlibrary.org/privacy.html).
+
+## 4 December 2026, later: the page finder
+
+"See the page" on the website now asks the library's own server which page of a scan holds a passage, before it
+asks the Internet Archive. The server keeps its own copy of where each word sits on every scanned page, made from the
+Internet Archive's public word-position files. The new address (POST /scan) was reviewed before it went live:
+
+- It answers only the website's own address, and only a small POST of plain text: the scan's ID, the sentence and a
+  few words around it. Anything else is refused.
+- The scan ID must be letters, digits, dots, dashes or underscores, so it can't point outside the folder of word
+  files. An ID the library has no file for gets "not in our copy", and the browser asks the Internet Archive instead.
+- The answer is a page number and boxes, never words from the book.
+- Each visitor has a per-minute limit, and there is one for everyone together, kept apart from the search limits.
+  At most two lookups run at once.
+- The log line says whether a page was found and how long it took. It never holds the words.
+- The word files are made on the library's build computer and copied to the server by a program that accepts only
+  plain files with the right name, size and first bytes. The web server can read them but not change them.
 
 ## 4 December 2026: church tools get a connector link, not a key
 

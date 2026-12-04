@@ -4,7 +4,7 @@ Christian-open-library organization) and blocked accounts. Since 2026-11-10 anyo
 connector (oauth.php members_only false) except blocked accounts; the member list stays for later use.
 
     python3 -I deploy/members.py json           print {"members": [...], "blocked": [...], "paused": [...], "ok": [...],
-                                                "unlimited": [...]} (WorkOS user ids)
+                                                "unlimited": [...], "preview": [...]} (WorkOS user ids)
     python3 -I deploy/members.py signups        print the account count and the change since the last day recorded
     python3 -I deploy/members.py list           who signed in: members, others, blocked
     python3 -I deploy/members.py block LOGIN    block a GitHub account or an email address (then: deploy/deploy-office.sh members)
@@ -149,6 +149,21 @@ def _unlimited():
     return sorted({i for i in ids if re.fullmatch(r'user_[A-Za-z0-9]{10,64}', i)})
 
 
+PREVIEW = CONF / 'preview.txt'   # WorkOS ids that see features still being tried out (Matt's own account), one per line
+
+
+def _preview():
+    """WorkOS ids on homebox's private "preview" list (Matt, 2026-12-04: his own account, to try the page view in
+    Claude and ChatGPT before anyone else sees it), [] when there is no file. The connector shows these accounts the
+    preview features (OAuth::isPreview); nothing else changes for them. Same format as unlimited.txt."""
+    try:
+        text = PREVIEW.read_text()
+    except FileNotFoundError:
+        return []
+    ids = (line.split('#', 1)[0].strip() for line in text.splitlines())
+    return sorted({i for i in ids if re.fullmatch(r'user_[A-Za-z0-9]{10,64}', i)})
+
+
 def dupe_rows():
     """Rows for dupes.py dry-run."""
     return _rows(*_with_ids())
@@ -211,7 +226,8 @@ def main():
         record_signups(len(allowed) + len(others))
         print(json.dumps({'members': sorted(uid for uid, _, _ in allowed),
                           'blocked': sorted(uid for uid, _, _ in banned),
-                          'paused': _paused(), 'ok': _ok(), 'unlimited': _unlimited()}, indent=1))
+                          'paused': _paused(), 'ok': _ok(), 'unlimited': _unlimited(),
+                          'preview': _preview()}, indent=1))
     elif cmd == 'signups':
         print(signup_line() or 'no sign-up history yet')
     elif cmd == 'list':

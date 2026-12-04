@@ -9,6 +9,8 @@
  *   GET  /support.svg?theme=light|dark   the public cost card on the library's front page (Support)
  *   POST /check       the public quotation checker on the library's website, no sign-in (PublicCheck)
  *   POST /search      the public library search on the library's website, no sign-in (PublicSearch)
+ *   POST /scan        the website's page finder: where a sentence is printed in a scan, from the library's own copy
+ *                     of the scans' word positions (Scan)
  *   POST /api/search, POST /api/check   the same search and quotation check for a free church tool's server,
  *                     with a key Matt hands out (KeyApi)
  *
@@ -95,6 +97,12 @@ if ($path === '/search' || $path === '/search/') {
     $body = (string) file_get_contents('php://input', false, null, 0, ColLibrary\PublicSearch::MAX_BODY + 1);
     $visitor = (string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? '');
     col_send(ColLibrary\PublicSearch::response($method, col_headers(), $body, $visitor), $method);
+    exit;
+}
+if ($path === '/scan' || $path === '/scan/') {
+    $body = (string) file_get_contents('php://input', false, null, 0, ColLibrary\Scan::MAX_BODY + 1);
+    $visitor = (string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? '');
+    col_send(ColLibrary\Scan::response($method, col_headers(), $body, $visitor), $method);
     exit;
 }
 if (preg_match('#^/api/(search|check)/?$#D', $path, $api)) {

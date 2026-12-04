@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scanned page</title>
+<style>
+:root {
+  --text: var(--color-text-primary, #1f1d1a);
+  --muted: var(--color-text-secondary, #6a645b);
+  --hover: rgba(0, 0, 0, .05);
+  --line: rgba(0, 0, 0, .09);
+  --paper: #ebe3d2;
+  --shine: #f5f0e5;
+  --typed: #f6f1e6;
+  --hl: rgba(255, 204, 0, .45);
+  --link: var(--color-text-info, #2a5d9f);
+  --serif: var(--font-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --text: var(--color-text-primary, #ebe6dc); --muted: var(--color-text-secondary, #a69f93);
+    --hover: rgba(255, 255, 255, .07); --line: rgba(255, 255, 255, .1); --paper: #3a352d; --shine: #4a443a; --typed: #2b2823;
+    --hl: rgba(255, 204, 0, .3); --link: var(--color-text-info, #8db4ec); }
+  :root:not([data-theme="light"]) .sheet img { filter: brightness(.88); }
+}
+:root[data-theme="dark"] { --text: var(--color-text-primary, #ebe6dc); --muted: var(--color-text-secondary, #a69f93);
+  --hover: rgba(255, 255, 255, .07); --line: rgba(255, 255, 255, .1); --paper: #3a352d; --shine: #4a443a; --typed: #2b2823;
+  --hl: rgba(255, 204, 0, .3); --link: var(--color-text-info, #8db4ec); }
+:root[data-theme="dark"] .sheet img { filter: brightness(.88); }
+html, body { margin: 0; background: transparent; color: var(--text);
+  font: 15px/1.45 var(--font-sans, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif); }
+.wrap { padding: 2px 2px 0; }
+
+/* The page: a band of the printed page around the marked lines, or the whole page. One picture serves both, and
+   the box grows or shrinks between them. */
+.page { position: relative; overflow: hidden; border-radius: 6px; background: var(--paper); cursor: zoom-in;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .07), 0 1px 3px rgba(0, 0, 0, .1); -webkit-tap-highlight-color: transparent; }
+.page.whole { cursor: zoom-out; }
+.page.loading { aspect-ratio: 6 / 1; cursor: default; background: linear-gradient(100deg, var(--paper) 30%, var(--shine) 50%, var(--paper) 70%) var(--paper);
+  background-size: 300% 100%; animation: shine 1.4s linear infinite; }
+@keyframes shine { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+.sheet { position: absolute; }
+.sheet img { display: block; width: 100%; height: 100%; }
+.page.moving, .page.moving .sheet { transition: all .38s cubic-bezier(.2, .8, .2, 1); }
+/* The same marks as the website's page view (.lk-mark, .lk-bar): a highlighter wash, faded at an end where the
+   sentence goes on unmarked, and a pencil line in the margin beside the marked lines. */
+.marks { position: absolute; inset: 0; opacity: .5; mix-blend-mode: multiply; pointer-events: none; }
+.mark { position: absolute; border-radius: 2px; background: rgb(255, 204, 0);
+  pointer-events: none; transform-origin: left center; animation: mark .5s cubic-bezier(.3, .7, .3, 1) var(--d, 0ms) backwards; }
+.mark.onto { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2.2em), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 2.2em), transparent); }
+.mark.from { -webkit-mask-image: linear-gradient(90deg, transparent, #000 2.2em); mask-image: linear-gradient(90deg, transparent, #000 2.2em); }
+@keyframes mark { from { transform: scaleX(0); } }
+.bar { position: absolute; width: 3px; border-radius: 2px; background: #c8901c; pointer-events: none; transform-origin: top center;
+  animation: bar .45s cubic-bezier(.3, .7, .3, 1) backwards; }
+@keyframes bar { from { transform: scaleY(0); } }
+
+/* A book with no scan: its words as the library has them, the same marks, beside the same pencil line. */
+.typed { margin: 0; padding: 1px 0 1px 13px; border-left: 3px solid #c8901c;
+  font-family: var(--serif); font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.typed mark { background: var(--hl); color: inherit; border-radius: 2px; padding: 0 1px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+.cap { margin: 0; flex: 1; min-width: 0; }
+/* The first look is one button and the book's name; the page opens under it. */
+.head { display: flex; align-items: center; min-width: 0; }
+.see { all: unset; box-sizing: border-box; flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 40px;
+  padding: 0 14px 0 11px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font-size: 14px;
+  font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.see svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.head .who { min-width: 0; margin-left: 10px; color: var(--muted); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head .who cite { font-family: var(--serif); font-size: 1.05em; }
+#app.opened .head .who { visibility: hidden; }   /* the open page has its own caption */
+.top { margin: 10px 0 0; }
+.capline { margin: 8px 0 0; }
+#app:not(.opened) .probe { display: none; }
+.verdict { font-weight: 600; }
+.cite { color: var(--muted); }
+.cite cite { font-family: var(--serif); font-size: 1.05em; color: var(--text); }
+.note { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.acts { display: flex; flex-wrap: wrap; margin: 2px 0 0 -10px; }
+.act { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 10px;
+  border-radius: 8px; color: var(--muted); font-size: 14px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.act.main { color: var(--text); }
+.act.later { order: 9; }
+.act svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The other passages of the answer, one row each; tapping one shows its page above. */
+.list { margin: 8px 0 0; border-top: 1px solid var(--line); }
+.row { all: unset; box-sizing: border-box; display: block; min-height: 44px; padding: 8px 10px; margin-left: -10px;
+  width: calc(100% + 10px); border-radius: 8px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.row + .row { margin-top: 1px; }
+.row[hidden] { display: none; }
+.row .who, .row .words { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .who { color: var(--muted); font-size: 13.5px; }
+.row .who cite { font-family: var(--serif); font-size: 1.05em; color: var(--text); }
+.row .words { font-family: var(--serif); font-size: 15px; color: var(--text); opacity: .85; }
+.row[aria-current="true"] { background: var(--hover); }
+.row[aria-current="true"] .who::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0;
+  border-radius: 50%; background: #c8901c; vertical-align: middle; }
+.more { color: var(--muted); font-size: 13.5px; margin: 6px 0 0; }
+
+@media (hover: hover) { .see:hover, .act:hover, .row:hover { background: var(--hover); color: var(--text); } }
+.act:active, .see:active { transform: scale(.96); }
+.see:focus-visible, .act:focus-visible, .page:focus-visible, .row:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.probe { color: var(--muted); font-size: 11px; margin: 6px 0 4px; opacity: .8; }
+@media (prefers-reduced-motion: reduce) { .mark, .bar, .page.loading { animation: none; } .page.moving, .page.moving .sheet { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>/*SCANPAGE*/</script>
+<script>
+(function () {
+  'use strict';
+  var app = document.getElementById('app');
+  var root = document.documentElement;
+  var nextId = 1, pending = {};
+  var KEY = 'christian-open-library/view';   // Mcp::VIEW_DATA
+  // What worked, shown in small print while this view is a preview (only accounts on the preview list see it).
+  var probe = { host: '', result: false, data: '', archive: null, server: '', search: null, picture: null };
+
+  function send(msg) { window.parent.postMessage(msg, '*'); }
+  function request(method, params) {
+    var id = nextId++;
+    return new Promise(function (resolve, reject) {
+      pending[id] = { resolve: resolve, reject: reject };
+      send({ jsonrpc: '2.0', id: id, method: method, params: params || {} });
+      setTimeout(function () { if (pending[id]) { delete pending[id]; reject(new Error('no answer')); } }, 10000);
+    });
+  }
+  function notify(method, params) { send({ jsonrpc: '2.0', method: method, params: params || {} }); }
+  function reply(id, result) { send({ jsonrpc: '2.0', id: id, result: result || {} }); }
+
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.parent) return;
+    var m = e.data;
+    if (!m || m.jsonrpc !== '2.0') return;
+    if (m.id != null && !m.method && pending[m.id]) {
+      var p = pending[m.id]; delete pending[m.id];
+      if (m.error) p.reject(m.error); else p.resolve(m.result);
+      return;
+    }
+    if (m.method === 'ui/notifications/tool-result') show(m.params || {});
+    else if (m.method === 'ui/notifications/tool-input') input(m.params);
+    else if (m.method === 'ui/notifications/host-context-changed') context(m.params);
+    else if (m.method === 'ui/notifications/tool-cancelled') app.innerHTML = '';
+    else if (m.id != null && (m.method === 'ui/resource-teardown' || m.method === 'ping')) reply(m.id);
+  });
+
+  function context(c) {
+    if (!c) return;
+    if (c.theme === 'dark' || c.theme === 'light') root.setAttribute('data-theme', c.theme);
+    var vars = c.styles && c.styles.variables;
+    if (vars) Object.keys(vars).forEach(function (k) { if (/^--[\w-]+$/.test(k) && typeof vars[k] === 'string') root.style.setProperty(k, vars[k]); });
+  }
+
+  // Tell the app how tall the view is, so it gives the page room without a scroll bar of its own.
+  var lastH = 0;
+  function size() {
+    var h = Math.ceil(document.body.getBoundingClientRect().height);
+    if (Math.abs(h - lastH) < 2) return;
+    lastH = h;
+    notify('ui/notifications/size-changed', { height: h, width: Math.ceil(root.getBoundingClientRect().width) });
+  }
+  // The page box keeps the page's shape at whatever width the app gives the view.
+  var placeNow = null;
+  if (window.ResizeObserver) {
+    new ResizeObserver(size).observe(document.body);
+    new ResizeObserver(function () { if (placeNow) placeNow(); }).observe(app);
+  }
+
+  request('ui/initialize', {
+    appInfo: { name: 'christian-open-library-page', version: '1.2.0' },
+    appCapabilities: { availableDisplayModes: ['inline'] },
+    protocolVersion: '2026-01-26'
+  }).then(function (r) {
+    if (r && r.hostInfo) probe.host = [r.hostInfo.name, r.hostInfo.version].filter(Boolean).join(' ');
+    context(r && r.hostContext);
+  }, function () {}).then(function () {
+    notify('ui/notifications/initialized', {}); size();
+    // An app that never hands over the result (or its data) still gets the page: see check().
+    setTimeout(function () { if (!checked) check(null, false, false); }, 4000);
+  });
+
+  function open(url) {
+    request('ui/open-link', { url: url }).then(function (r) {
+      if (r && r.isError) window.open(url, '_blank', 'noopener');
+    }, function () { window.open(url, '_blank', 'noopener'); });
+  }
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  var ICON = {
+    whole: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14 3v5h5M9 12.5h7M9 16h7"/></svg>',
+    lines: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 12h16M4 16h10"/></svg>',
+    out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8.5 8.5M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+    down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg>'
+  };
+  function act(icon, label, fn, main) {
+    var b = el('button', 'act' + (main ? ' main' : ''));
+    b.type = 'button';
+    b.innerHTML = ICON[icon];
+    b.appendChild(el('span', null, label));
+    b.addEventListener('click', fn);
+    return b;
+  }
+  function relabel(b, icon, label) { b.innerHTML = ICON[icon]; b.appendChild(el('span', null, label)); }
+
+  var VERDICT = {
+    exact: 'Found word for word',
+    scan_letters: 'Found, but a word differs by a letter',
+    left_out: 'Found, with words left out',
+    reworded: 'Found, worded differently',
+    other_author: 'Found, but by another writer',
+    not_found: 'Not found in the library'
+  };
+
+  // "Charles Spurgeon, The Salt-Cellars, 1889, p. 12" (with the verdict first for a quote check).
+  function cite(it, into) {
+    into.appendChild(document.createTextNode(it.author ? it.author + ', ' : ''));
+    into.appendChild(el('cite', null, clip(shortTitle(it.title), 90) || 'Untitled'));
+    var page = it.page ? (it.page_end && it.page_end !== it.page ? 'pp. ' + it.page + '–' + it.page_end : 'p. ' + it.page) : '';
+    into.appendChild(document.createTextNode([it.year, page].filter(Boolean).map(function (s) { return ', ' + s; }).join('')));
+    return into;
+  }
+  function caption(it) {
+    var p = el('p', 'cap');
+    if (data.tool === 'check_quote') {
+      p.appendChild(el('span', 'verdict', VERDICT[data.verdict] || 'Found'));
+      if (!it) return p;
+      p.appendChild(document.createTextNode(' · '));
+    }
+    if (it) p.appendChild(cite(it, el('span', 'cite')));
+    return p;
+  }
+  // The library's titles carry notes for the catalog ("(complete, 1907 sermons)"); a caption needs only the title.
+  function shortTitle(t) { return String(t || '').replace(/\s*\((?=[^)]*(?:\d|complete))[^)]*\)/gi, '').trim(); }
+  function marked(t) { var m = /\[\[([\s\S]*?)\]\]/.exec(t || ''); return (m ? m[1] : String(t || '')).trim(); }
+
+  var data = null, top = null, body = null, rows = [], ask = 0, more = null;
+
+  // The tool's arguments (the passage's ref and the quoted words), which some apps hand over when they don't hand
+  // over the result's data (claude.ai, 2026-12-04: anthropics/claude-ai-mcp#1384).
+  var args = null, gotInput = false, checked = false, checkedRef = false, drawn = false;
+  var PROBE = 'christian-open-library/probe';   // Mcp::VIEW_PROBE
+  function input(p) { gotInput = true; args = (p && p.arguments) || null; }
+  function viewData(r) {
+    var m = r && r._meta && r._meta[KEY], sc = r && r.structuredContent;
+    var d = m && m.view ? m : sc;
+    return d && d.view === 'sources' ? d : null;
+  }
+
+  function show(result) {
+    probe.result = true;
+    var meta = result._meta && result._meta[KEY], sc = result.structuredContent;
+    probe.data = [meta ? '_meta' : '', sc ? 'structuredContent' : ''].filter(Boolean).join(' + ') || 'none';
+    var d = viewData(result);
+    if (d) draw(d);
+    check(result, !!meta, !!sc);
+  }
+
+  // Once, ask the library itself for the passage (show_page again, by the ref in the arguments or the result's text),
+  // telling it only which parts the app handed over, as yes or no. Draws the answer if nothing was drawn yet.
+  function check(result, hadMeta, hadSc) {
+    var text = ((result && result.content) || []).map(function (c) { return (c && typeof c.text === 'string') ? c.text : ''; }).join(' ');
+    var ref = (args && typeof args.ref === 'string' && args.ref) || ((/\bP\d{6,12}\b/.exec(text) || [])[0]) || '';
+    if (checked && (checkedRef || !ref)) return;
+    checked = true; checkedRef = !!ref;
+    var a = {};
+    if (ref) a.ref = ref;
+    if (args && typeof args.words === 'string') a.words = args.words;
+    var flags = { result: !!result, meta: hadMeta, structured: hadSc, content: !!text, input: gotInput, ref: !!ref };
+    var meta = {}; meta[PROBE] = flags;
+    request('tools/call', { name: 'show_page', arguments: a, _meta: meta }).then(function (r) {
+      var d = viewData(r);
+      if (!drawn && d) { probe.data = 'asked the library'; draw(d); }
+    }, function () {});
+  }
+
+  function draw(d) {
+    data = d;
+    app.innerHTML = '';
+    app.classList.remove('opened');
+    rows = [];
+    more = null;
+    placeNow = null;
+    // Nothing to show (a quotation not found, no passages): the view stays empty and the AI's reply says so.
+    if (!data || data.view !== 'sources' || !Array.isArray(data.items) || !data.items.length) return done();
+    drawn = true;
+    var it0 = data.items[0], label = it0.licensed ? 'See the official copy' : it0.scan ? 'See the page' : 'See the passage';
+    var head = el('div', 'head'), see = el('button', 'see');
+    see.type = 'button';
+    relabel(see, 'whole', label);
+    see.setAttribute('aria-expanded', 'false');
+    see.addEventListener('click', function () {
+      var on = body.hidden;
+      body.hidden = !on;
+      app.classList.toggle('opened', on);
+      see.setAttribute('aria-expanded', String(on));
+      relabel(see, 'whole', on ? 'Hide' : label);
+      if (on && placeNow) placeNow();
+      size();
+    });
+    head.appendChild(see);
+    head.appendChild(cite(Object.assign({}, it0, { page: null, page_end: null }), el('span', 'who')));
+    app.appendChild(head);
+    body = el('div');
+    body.hidden = true;
+    app.appendChild(body);
+    top = el('div', 'top');
+    body.appendChild(top);
+    if (data.items.length > 1) list();
+    select(0);
+  }
+
+  // The answer's other passages stay out of the way: one button opens their list, and tapping a row shows its page.
+  function list() {
+    var n = data.items.length - 1, wrap = el('div');
+    var label = n + ' more passage' + (n === 1 ? '' : 's');
+    var b = act('lines', label, function () {
+      var shut = !wrap.hidden;
+      wrap.hidden = shut;
+      relabel(b, 'lines', shut ? label : 'Hide the list');
+      b.setAttribute('aria-expanded', String(!shut));
+      size();
+    });
+    b.setAttribute('aria-expanded', 'false');
+    b.classList.add('later');
+    more = b;
+    wrap.hidden = true;
+    body.appendChild(wrap);
+    rowsInto(wrap);
+  }
+  function rowsInto(into) {
+    var box = el('div', 'list'), SHOW = 4, extra = [];
+    data.items.forEach(function (it, i) {
+      var b = el('button', 'row');
+      b.type = 'button';
+      b.appendChild(cite(it, el('span', 'who')));
+      var w = it.licensed ? 'Used by permission' : marked(it.text);
+      if (w) b.appendChild(el('span', 'words', it.licensed ? w : '“' + clip(w, 160) + '”'));
+      b.addEventListener('click', function () { select(i); });
+      rows.push(b);
+      box.appendChild(b);
+      if (i > SHOW) { b.hidden = true; extra.push(b); }
+    });
+    into.appendChild(box);
+    if (extra.length) {
+      var all = act('lines', 'Show ' + extra.length + ' more', function () {
+        extra.forEach(function (b) { b.hidden = false; });
+        all.remove();
+        size();
+      });
+      var a = el('div', 'acts');
+      a.appendChild(all);
+      into.appendChild(a);
+    }
+    if (data.more > 0) into.appendChild(el('p', 'more', 'Showing the first ' + data.items.length + ' of ' + (data.items.length + data.more) + '.'));
+  }
+
+  function select(i) {
+    var mine = ++ask, it = data.items[i];
+    rows.forEach(function (b, j) { b.setAttribute('aria-current', j === i ? 'true' : 'false'); });
+    top.innerHTML = '';
+    placeNow = null;
+    top.classList.remove('open');
+    if (it.licensed) {
+      top.appendChild(caption(it));
+      top.appendChild(el('p', 'note', 'Used by permission: read it in the official copy.'));
+      top.appendChild(withMore(acts(it.source ? [act('out', 'Official copy', function () { open(it.source); }, true)] : [])));
+      return done();
+    }
+    if (!it.scan) return typed(it, null);
+    var box = el('div', 'page loading'), row = el('div', 'acts');
+    // A typed-up work shown on the scan of a printed edition (scan.own false): its page numbers may be another
+    // printing's, so the caption under the picture gives the number printed on the scan's page, or none.
+    var other = it.scan.own === false, cap = caption(other ? Object.assign({}, it, { page: null, page_end: null }) : it);
+    top.appendChild(box);
+    var line = capline(cap);
+    top.appendChild(line);
+    if (data.verdict === 'scan_letters') top.appendChild(el('p', 'note', 'The library’s text may have misread it. The print shows which.'));
+    top.appendChild(withMore(row));
+    size();
+    if (probe.archive === null) checkArchive(it.scan.ids[0], it.scan.phrase);
+    var missing = function (why) { if (mine === ask) typed(it, why, true); };
+    window.ScanPage.find(it.scan.ids, it.text, it.scan.phrase).then(function (f) {
+      if (mine !== ask) return;
+      if (!f) return missing('This scan’s own search didn’t find these words.');
+      drawPage(box, row, it, f, mine, missing);
+      if (other && window.ScanPage.printed) window.ScanPage.printed(f.id, f.leaf).then(function (n) {
+        if (mine !== ask || !n || !cap.parentNode) return;
+        var c = caption(Object.assign({}, it, { page: n, page_end: null }));
+        cap.parentNode.replaceChild(c, cap);
+        cap = c;
+      }, function () {});
+    }, function () { missing('This scan’s own search didn’t find these words.'); });
+  }
+
+  // Typed words in place of a page stay short: the marked words with a line or so on each side.
+  function near(t) {
+    var a = t.indexOf('[['), b = t.indexOf(']]', a);
+    if (a < 0 || b < 0) return t.length > 420 ? t.slice(0, 420).replace(/\s\S*$/, '') + '…' : t;
+    var pre = t.slice(0, a), post = t.slice(b + 2), N = 90, m;
+    // Cut at a sentence's end where one is near, else at a word with an ellipsis.
+    if (pre.length > N) {
+      pre = pre.slice(pre.length - N);
+      m = /^[\s\S]*?[.;:!?]\s+(?=\S)/.exec(pre);
+      pre = m && m[0].length < N - 20 ? pre.slice(m[0].length) : '…' + pre.replace(/^\S*\s/, '');
+    }
+    if (post.length > N) {
+      post = post.slice(0, N);
+      m = /^[\s\S]*[.;:!?](?=\s|$)/.exec(post);
+      post = m && m[0].length > 20 ? m[0] : post.replace(/\s\S*$/, '').replace(/[\s,;:]+$/, '') + '…';
+    }
+    return pre + t.slice(a, b + 2) + post;
+  }
+  // The list button joins whichever row of buttons the shown passage has (it is moved, not copied).
+  function withMore(row) { if (more) row.appendChild(more); return row; }
+  // The caption under the page.
+  function capline(cap) { var line = el('div', 'capline'); line.appendChild(cap); return line; }
+  function opened(on) { top.classList.toggle('open', on); size(); }
+  function acts(buttons) { var a = el('div', 'acts'); buttons.forEach(function (b) { a.appendChild(b); }); return a; }
+
+  // The words as the library has them, with the same mark, when there is no scan to show them on.
+  function typed(it, why, scan) {
+    top.innerHTML = '';
+    placeNow = null;
+    top.classList.remove('open');
+    var q = el('blockquote', 'typed'), parts = near(String(it.text || '')).split(/\[\[|\]\]/);
+    if (parts.length < 3) q.appendChild(el('span', null, parts.join('')));
+    else parts.forEach(function (s, k) { if (s) q.appendChild(el(k % 2 ? 'mark' : 'span', k % 2 ? null : 'ctx', s)); });
+    top.appendChild(q);
+    top.appendChild(capline(caption(it)));
+    if (why) top.appendChild(el('p', 'note', why));
+    var b = [];
+    if (scan && it.scan) b.push(act('out', 'Open the scan', function () { open(it.scan.url); }, true));
+    if (it.source) b.push(act('out', 'Copied from ' + host(it.source), function () { open(it.source); }, !scan));
+    if (b.length || more) top.appendChild(withMore(acts(b)));
+    done();
+  }
+
+  function drawPage(box, row, it, f, mine, missing) {
+    var whole = false, cut = null, marks = f.marks, bar = null, left = 0;
+    var toggle = act('whole', 'Whole page', flip, true);
+    var viewer = 'https://archive.org/details/' + encodeURIComponent(f.id) + '/mode/1up' +
+      (f.phrase ? '?q=' + encodeURIComponent('"' + f.phrase + '"') : '');
+
+    var sheet = el('div', 'sheet');
+    var img = new Image();
+    img.alt = 'Scanned page from ' + (it.title || 'the book') + (it.page && !(it.scan && it.scan.own === false) ? ', page ' + it.page : '');
+    img.decoding = 'async';
+    img.crossOrigin = 'anonymous';   // so the ink can be read to fit the marks and the band to the lines
+    sheet.appendChild(img);
+
+    function flip() {
+      whole = !whole;
+      opened(whole);
+      relabel(toggle, whole ? 'lines' : 'whole', whole ? 'Just the lines' : 'Whole page');
+      box.classList.toggle('whole', whole);
+      box.setAttribute('aria-label', whole ? 'Show just the marked lines' : 'Show the whole page');
+      box.classList.add('moving');
+      place();
+      setTimeout(function () { box.classList.remove('moving'); }, 420);
+    }
+    // The box's height follows its width, so the page keeps its shape at any width the app gives the view.
+    function place() {
+      var c = whole ? { x0: 0, x1: 1, y0: 0, y1: 1 } : cut, cw = c.x1 - c.x0, ch = c.y1 - c.y0;
+      box.style.height = (box.clientWidth * (f.h * ch) / (f.w * cw)).toFixed(1) + 'px';
+      sheet.style.width = (100 / cw) + '%';
+      sheet.style.left = (-c.x0 / cw * 100) + '%';
+      sheet.style.height = (100 / ch) + '%';
+      sheet.style.top = (-c.y0 / ch * 100) + '%';
+      // The pencil line sits just left of the column, but never outside the part of the page shown; where the paper
+      // left of the column is narrow, a thinner line at the very edge, so it never covers a letter.
+      if (bar) {
+        var room = (left - c.x0) / cw * box.clientWidth;
+        bar.style.left = room < 7 ? (c.x0 * 100) + '%' : 'max(' + (c.x0 * 100) + '% + 2px, ' + (left * 100) + '% - 9px)';
+        bar.style.width = room < 7 ? Math.max(1, Math.min(2, room - 2)) + 'px' : '';
+      }
+    }
+    img.onload = function () {
+      if (mine !== ask) return;
+      probe.picture = true;
+      // The band comes from the words the search found; each refined line is then kept inside it, so a line on a
+      // two-column page never runs on into the next column.
+      var b = band(img, f.marks, true);
+      cut = b.cut;
+      marks = window.ScanPage.refine(img, f.marks).map(function (m) {
+        var l = Math.max(m[0], cut.x0), r = Math.min(m[0] + m[2], cut.x1);
+        return r > l ? [l, m[1], r - l, m[3]] : null;
+      }).filter(Boolean);
+      if (!marks.length) marks = f.marks;
+      box.classList.remove('loading');
+      box.tabIndex = 0;
+      box.setAttribute('role', 'button');
+      box.setAttribute('aria-label', 'Show the whole page');
+      box.addEventListener('click', flip);
+      box.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
+      box.appendChild(sheet);
+      var layer = el('div', 'marks');
+      sheet.appendChild(layer);
+      marks.forEach(function (m, i) {
+        var d = el('i', 'mark' + (i === 0 && !f.start ? ' from' : '') + (i === marks.length - 1 && !f.end ? ' onto' : ''));
+        d.style.cssText = 'left:' + (m[0] * 100 - .4) + '%;top:' + (m[1] * 100 - .25) + '%;width:' + (m[2] * 100 + .8) +
+          '%;height:' + (m[3] * 100 + .5) + '%;--d:' + (i * 90) + 'ms';
+        layer.appendChild(d);
+      });
+      var t = marks[0][1], e = marks[marks.length - 1][1] + marks[marks.length - 1][3];
+      left = b.col ? b.col[0] : Math.min.apply(null, marks.map(function (m) { return m[0]; }));
+      bar = el('i', 'bar');
+      bar.style.top = (t * 100 - .25) + '%';
+      bar.style.height = ((e - t) * 100 + .5) + '%';
+      sheet.appendChild(bar);
+      placeNow = place;
+      place();
+      row.appendChild(toggle);
+      row.appendChild(act('out', 'archive.org', function () { open(viewer); }));
+      done();
+    };
+    img.onerror = function () { if (mine === ask) { probe.picture = false; missing('The page picture didn’t load.'); } };
+    img.src = window.ScanPage.picture(f.id, f.leaf, 1200, f.w);
+  }
+
+  // The part of the page to show around the marked lines: a few lines above and below, cut in the white between
+  // lines so no line is sliced, and as wide as the printed column, with a little paper either side, so the type is
+  // as big as it can be. Fractions of the page. If the picture can't be read, a plain band of the same size.
+  function band(img, marks, tight) {
+    var top = 1, bot = 0, left = 1, right = 0, col = null;
+    marks.forEach(function (m) { top = Math.min(top, m[1]); bot = Math.max(bot, m[1] + m[3]); left = Math.min(left, m[0]); right = Math.max(right, m[0] + m[2]); });
+    var lh = marks[0][3], pitch = marks.length > 1 ? (marks[marks.length - 1][1] - marks[0][1]) / (marks.length - 1) : lh * 1.45;
+    var lines = tight ? 1 : (window.innerWidth || 400) < 520 ? 2 : 3;
+    // At most four marked lines show until the whole page is opened.
+    if (tight && marks.length > 4) bot = Math.min(bot, top + pitch * 3 + lh);
+    var cut = { x0: 0, x1: 1, y0: Math.max(0, top - lines * pitch - pitch * .2), y1: Math.min(1, bot + lines * pitch + pitch * .2) };
+    try {
+      var W = Math.min(700, img.naturalWidth), H = Math.round(img.naturalHeight * W / img.naturalWidth);
+      var c = document.createElement('canvas'); c.width = W; c.height = H;
+      var g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0, W, H);
+      var px = g.getImageData(0, 0, W, H).data, luma = new Float32Array(W * H), sample = [];
+      for (var i = 0, j = 0; i < px.length; i += 4, j++) { luma[j] = px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11; if (j % 7 === 0) sample.push(luma[j]); }
+      sample.sort(function (a, b) { return a - b; });
+      var dark = sample[Math.floor(sample.length * .7)] * .72;
+      var ya = Math.round(cut.y0 * H), yb = Math.round(cut.y1 * H);
+      var ink = new Uint16Array(W);
+      for (var y = ya; y < yb; y++) for (var x = 0; x < W; x++) if (luma[y * W + x] < dark) ink[x]++;
+      var need = Math.max(1, (yb - ya) * .01), l, r;
+      // Across: the printing on these lines, from the marked words outward, stopping at white that runs down through
+      // every line of the band (a margin, or the gutter between two columns) or near the edge of the scan, where a
+      // dark border may be; and no wider than the printed column ScanPage.column finds, where it finds one. (On some
+      // two-column pages it takes in both columns: the narrower of the two is kept, never narrower than the marks.)
+      // A printed rule between two columns (as in the Schaff volumes) is a run of ink at most 3 pixels wide with white
+      // on both sides: it counts as white here, so the walk stops at the gutter it stands in. Summed over several
+      // lines, letters never leave a run that thin.
+      var edge = Math.round(W * .015), gap = Math.max(3, Math.round(W * .008)), rule = new Uint8Array(W);
+      for (var x0 = 2, x1; x0 < W - 2; x0 = x1 + 1) {
+        x1 = x0;
+        if (ink[x0] < need) continue;
+        while (x1 + 1 < W && ink[x1 + 1] >= need) x1++;
+        if (x1 - x0 < 3 && ink[x0 - 1] < need && ink[x0 - 2] < need && x1 + 2 < W && ink[x1 + 1] < need && ink[x1 + 2] < need) {
+          for (var k = x0; k <= x1; k++) rule[k] = 1;
+        }
+      }
+      var printed = function (x) { return ink[x] >= need && !rule[x]; };
+      var walk = function (x, dir) {
+        var last = x, blank = 0;
+        for (x += dir; x >= edge && x < W - edge; x += dir) { if (printed(x)) { last = x; blank = 0; } else if (++blank > gap) break; }
+        return last;
+      };
+      l = walk(Math.round(left * W), -1); r = walk(Math.round(right * W), 1);
+      col = window.ScanPage.column ? window.ScanPage.column(img, marks) : null;
+      // The column's edges are taken only where they fall in white: one that cuts through letters is a guess gone wrong.
+      if (col && col.length >= 2) {
+        var c0 = Math.round(col[0] * W), c1 = Math.round(col[1] * W);
+        if (c0 > l && c0 < W && !printed(c0)) l = c0;
+        if (c1 < r && c1 >= 0 && !printed(c1)) r = c1;
+      }
+      l = Math.min(l, Math.round(left * W)); r = Math.max(r, Math.round(right * W));
+      col = [l / W, r / W];
+      // A little paper beyond the printing (room for the pencil line): half the white before the next ink, or all
+      // but 2 pixels of a narrow strip (a line number in the margin, a column rule).
+      var pad = function (x, dir) {
+        var n = 0; while (x + dir * (n + 1) >= 0 && x + dir * (n + 1) < W && ink[x + dir * (n + 1)] < need && n < W * .1) n++;
+        return x + dir * Math.min(W * .03, Math.max(n / 2, Math.min(n - 2, 8)));
+      };
+      cut.x0 = Math.max(0, Math.min(left, pad(l, -1) / W));
+      cut.x1 = Math.min(1, Math.max(right, pad(r, 1) / W));
+      // Down: move each edge into the nearest white run between lines: its middle, or, for a wide one (a margin,
+      // the space before a heading), just beyond the text.
+      var xa = Math.round(cut.x0 * W), xb = Math.round(cut.x1 * W), row = new Uint16Array(H);
+      for (var yy = 0; yy < H; yy++) for (var xx = xa; xx < xb; xx++) if (luma[yy * W + xx] < dark) row[yy]++;
+      var blankRow = function (y) { return row[y] <= Math.max(1, (xb - xa) * .004); };
+      var snap = function (want, lo, hi, textBelow) {
+        var best = null;
+        for (var y = Math.max(0, Math.round(lo * H)); y < Math.min(H, Math.round(hi * H)); y++) {
+          if (!blankRow(y)) continue;
+          var s = y; while (s > 0 && blankRow(s - 1)) s--;
+          while (y + 1 < H && blankRow(y + 1)) y++;
+          var mid = (s + y) / 2 / H;
+          if ((y - s) / H > pitch * .8) mid = textBelow ? y / H - pitch * .3 : s / H + pitch * .3;
+          if (best === null || Math.abs(mid - want) < Math.abs(best - want)) best = mid;
+        }
+        return best;
+      };
+      var p = pitch;
+      if (cut.y0 > 0) { var t = snap(cut.y0, cut.y0 - p * .7, Math.min(top - lh * .2, cut.y0 + p * .7), true); if (t !== null) cut.y0 = Math.max(0, t); }
+      if (cut.y1 < 1) { var b = snap(cut.y1, Math.max(bot + lh * .2, cut.y1 - p * .7), cut.y1 + p * .7, false); if (b !== null) cut.y1 = Math.min(1, b); }
+    } catch (e) { /* keep the plain band */ }
+    return { cut: cut, col: col };
+  }
+
+  // Preview only: can this app reach archive.org and the book's own server from inside the view?
+  function checkArchive(id, phrase) {
+    probe.archive = undefined;
+    var base = 'https://archive.org/metadata/' + encodeURIComponent(id) + '/';
+    var j = function (u) { return fetch(u, { credentials: 'omit' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); };
+    Promise.all([j(base + 'server'), j(base + 'dir')]).then(function (d) {
+      probe.archive = !!d[0].result;
+      probe.server = d[0].result || '';
+      done();
+      return j('https://' + d[0].result + '/fulltext/inside.php?item_id=' + encodeURIComponent(id) + '&doc=' + encodeURIComponent(id) +
+        '&path=' + encodeURIComponent(d[1].result) + '&q=' + encodeURIComponent('"' + (phrase || '') + '"'))
+        .then(function () { probe.search = true; }, function () { probe.search = false; });
+    }, function () { probe.archive = false; }).then(done, done);
+  }
+
+  function done() {
+    var old = document.getElementById('probe');
+    if (old) old.remove();
+    var mark = function (v) { return v === true ? 'yes' : v === false ? 'NO' : '…'; };
+    var p = el('p', 'probe', 'Test line, only on your account: result ' + mark(probe.result) + ' (' + probe.data + ')' +
+      ' · archive.org ' + mark(probe.archive) + ' · search in book ' + mark(probe.search) + (probe.server ? ' (' + probe.server + ')' : '') +
+      ' · page picture ' + mark(probe.picture) + (probe.host ? ' · ' + probe.host : ''));
+    p.id = 'probe';
+    app.appendChild(p);
+    size();
+  }
+
+  function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return 'its source'; } }
+  function clip(s, n) { s = String(s); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : s; }
+})();
+</script>
+</body>
+</html>

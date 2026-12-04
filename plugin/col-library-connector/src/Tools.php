@@ -24,10 +24,13 @@ final class Tools
 {
     private const ANNOTATIONS = ['readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true,
                                  'openWorldHint' => false];
+    /** The page view's own tool, listed only for accounts on the preview list (Mcp::listTools). */
+    public const SHOW_TOOL = 'show_page';
     private const ARGS = [
         'search_library' => ['query', 'author', 'work_id', 'collection', 'denomination', 'tradition', 'year_from',
                              'year_to', 'mode', 'limit', 'offset'],
         'read_passage' => ['ref', 'work_id', 'page', 'before', 'after'],
+        'show_page' => ['ref', 'words'],
         'find_works' => ['query', 'author', 'collection', 'denomination', 'tradition', 'year_from', 'year_to', 'limit'],
         'read_scripture' => ['reference', 'translation'],
         'find_scripture_citations' => ['reference', 'author', 'work_id', 'collection', 'denomination', 'tradition',
@@ -409,6 +412,7 @@ final class Tools
             'check_quote' => self::checkQuote(...),
             'trace_phrase' => self::tracePhrase(...),
             'find_quotations_of' => self::findQuotationsOf(...),
+            self::SHOW_TOOL => $ctx->preview ? self::showPage(...) : throw new UnknownToolException($name),
             default => throw new UnknownToolException($name),
         };
         try {
@@ -491,7 +495,15 @@ final class Tools
                 $ctx->limits->countRead(count($result->hits));   // the passages given in full
             }
         }
-        return $result->hits === [] ? self::error(Format::noResults($result)) : self::ok(Format::search($result));
+        if ($result->hits === []) {
+            return self::error(Format::noResults($result));
+        }
+        return self::withView(self::ok(Format::search($result)), $ctx, static function () use ($result, $search, $query, $store, $mode): array {
+            $tokens = $search->queryTokens($query);
+            return Format::sourcesView('search_library', $result->hits, static fn (array $h, string $text): ?array
+                => (($mode === 'exact' || ($h['match'] ?? null) === 'exact') ? PublicSearch::phraseSpan($text, $tokens, $store) : null)
+                    ?? PublicSearch::bestSentence($text, $tokens, $store));
+        });
     }
 
     /**
@@ -559,7 +571,7 @@ final class Tools
         }
         $ctx->log->debug('check_quote', ['query' => $text, 'credited' => $author !== null, 'verdict' => $result->verdict,
             'matches' => count($result->matches), 'ms' => (int) round((microtime(true) - $t0) * 1000)] + $check->trace);
-        return self::ok(Format::quoteCheck($result));
+        return self::withView(self::ok(Format::quoteCheck($result)), $ctx, static fn (): array => Format::quoteView($result));
     }
 
     // --------------------------------------------------------------------------- trace_phrase
@@ -574,7 +586,8 @@ final class Tools
         if (($refusal = $ctx->limits->readRefusal(RateLimit::READ_TOOL)) !== null) {
             return self::error($refusal);
         }
-        $trace = new Trace(new Store($ctx->config->dataDir()), $ctx->deadline);
+        $store = new Store($ctx->config->dataDir());
+        $trace = new Trace($store, $ctx->deadline);
         $result = $trace->run($phrase, $filters, $limit);
         $hits = array_merge($result->earliest, $result->older);
         if ($hits !== []) {
@@ -600,7 +613,13 @@ final class Tools
             return self::error(Format::noTrace($result));
         }
         $ctx->limits->countRead(count($result->earliest) + count($result->older));
-        return self::ok(Format::trace($result));
+        return self::withView(self::ok(Format::trace($result)), $ctx, static function () use ($result, $phrase, $store): array {
+            $tokens = array_column(PublicSearch::tokens($phrase, $store), 'w');
+            $hits = array_map(static fn (array $p): array => ['text' => (string) $p['excerpt']] + $p,
+                array_merge($result->earliest, $result->older));
+            return Format::sourcesView('trace_phrase', $hits, static fn (array $h, string $text): ?array
+                => PublicSearch::phraseSpan($text, $tokens, $store) ?? PublicSearch::bestSentence($text, $tokens, $store));
+        });
     }
 
     // --------------------------------------------------------------------------- read_passage
@@ -717,7 +736,8 @@ final class Tools
             $previousId, $nextId, $notes);
         // The daily reading count: what was actually given, after any trimming above (RateLimit::countRead).
         $ctx->limits->countRead(1 + count($earlier) + count($later));
-        return self::ok($text);
+        return self::withView(self::ok($text), $ctx,
+            static fn (): array => Format::sourcesView('read_passage', [$passage + ['work' => $work]], null));
     }
 
     // ----------------------------------------------------------------------------- find_works
@@ -988,7 +1008,9 @@ final class Tools
             return self::error("Only {$result->passages} passage" . ($result->passages === 1 ? ' cites' : 's cite')
                 . " {$result->label}; use an offset below {$result->passages}.");
         }
-        return self::ok(Format::citations($result));
+        return self::withView(self::ok(Format::citations($result)), $ctx,
+            static fn (): array => Format::sourcesView('find_scripture_citations', $result->hits, Format::citationSpan(...),
+                ['label' => $result->label]));
     }
 
     // ---------------------------------------------------------------------------- define_term
@@ -1003,7 +1025,20 @@ final class Tools
             $limit);
         $ctx->log->debug('define_term', ['term' => $term, 'source' => $source, 'entries' => count($result->entries),
             'ms' => (int) round((microtime(true) - $t0) * 1000)]);
-        return $result->entries === [] ? self::error(Format::noDefinitions($result)) : self::ok(Format::definitions($result));
+        if ($result->entries === []) {
+            return self::error(Format::noDefinitions($result));
+        }
+        return self::withView(self::ok(Format::definitions($result)), $ctx, static function () use ($result, $ctx): array {
+            $store = self::xrefStore($ctx, 'define_term');
+            $hits = [];
+            foreach ($result->entries as $e) {
+                $work = $e['work_id'] !== null ? $store->work((int) $e['work_id']) : null;
+                $work ??= ['author' => '', 'title' => Dictionary::SOURCES[$e['source']] ?? (string) $e['source'], 'year' => null,
+                           'source_url' => '', 'collection' => '', 'license' => ''];
+                $hits[] = ['work' => $work, 'text' => (string) $e['text'], 'page_start' => $e['page'], 'page_end' => null];
+            }
+            return Format::sourcesView('define_term', $hits, null, ['term' => Text::oneLine($result->term, 100)]);
+        });
     }
 
     /** The build, which must have the cross-reference tables the tool reads. */
@@ -1118,7 +1153,15 @@ final class Tools
         $ctx->log->debug('find_quotations_of', ['topic' => $topic !== [], 'work' => $workId !== null,
             'filtered' => $filters->active(), 'hits' => count($result->hits), 'more' => $result->more,
             'incomplete' => $result->incomplete, 'ms' => (int) round((microtime(true) - $t0) * 1000)] + $finder->trace);
-        return $result->hits === [] ? self::error(Format::noQuotations($result)) : self::ok(Format::quotedBy($result));
+        if ($result->hits === []) {
+            return self::error(Format::noQuotations($result));
+        }
+        return self::withView(self::ok(Format::quotedBy($result)), $ctx, static function () use ($result, $store): array {
+            $hits = array_map(static fn (array $p): array => ['text' => (string) $p['excerpt']] + $p, $result->hits);
+            return Format::sourcesView('find_quotations_of', $hits, static fn (array $h, string $text): ?array
+                => Format::creditSpan($h, $text)
+                    ?? PublicSearch::bestSentence($text, array_column(PublicSearch::tokens((string) $h['credit'], $store), 'w'), $store));
+        });
     }
 
     // ------------------------------------------------------------------------------ arguments
@@ -1294,6 +1337,100 @@ final class Tools
             throw new ArgumentException('page must be a page label as printed in the book, e.g. "23" or "iv".');
         }
         return $label;
+    }
+
+    /**
+     * show_page, for accounts on the preview list only: the one tool that carries the page view (Mcp::VIEW_URI), so
+     * an answer gets at most the one "See the page" button the AI asks for, not a card for every search. The other
+     * tools' results stay exactly as everyone gets them.
+     */
+    public static function showPageDefinition(): array
+    {
+        return [
+            'name' => self::SHOW_TOOL,
+            'title' => 'Show the reader a page',
+            'description' => 'Puts a "See the page" button under your answer, which opens the scanned page (or the '
+                . 'library\'s text) of one passage with the quoted words marked. Call it at most once per answer, '
+                . 'after writing the answer, with the ref of the passage you quoted that the reader would most want to '
+                . 'check, and the words you quoted from it. Skip it when you quoted nothing from the library. The '
+                . 'button speaks for itself: don\'t describe it.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'ref' => ['type' => 'string', 'maxLength' => self::REF_MAX,
+                        'description' => 'Passage ref, as given with every passage the library returns, e.g. "P1234500017".'],
+                    'words' => ['type' => 'string', 'maxLength' => 600,
+                        'description' => 'The words you quoted from that passage, exactly as they appear in it, to mark on the page.'],
+                ],
+                'required' => ['ref'],
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['title' => 'Show the reader a page'] + self::ANNOTATIONS,
+        ];
+    }
+
+    private static function showPage(array $args, Context $ctx): array
+    {
+        $id = self::parseRef($args['ref'] ?? null);
+        $words = self::string($args, 'words', 600);
+        $store = new Store($ctx->config->dataDir());
+        $passage = $store->passage($id);
+        $work = $passage !== null ? $store->work(intdiv($id, Store::SEQ_MULT)) : null;
+        if ($passage === null || $work === null) {
+            throw new ArgumentException("There is no passage P$id in the library. Use a ref from a passage the library returned.");
+        }
+        // Where the quoted words are in the passage as the view shows it: the longest run of them found word for word
+        // there (old spellings matched), widened by the quoted words on either side of it; else its first sentence.
+        $quoted = $words !== null ? array_slice(array_column(PublicSearch::tokens($words, $store), 'w'), 0, 80) : [];
+        $mark = static function (array $h, string $text) use ($quoted, $store): ?array {
+            $t = PublicSearch::tokens($text, $store);
+            $n = count($quoted);
+            $best = [0, 0, 0];   // run length, where it ends in $quoted, where it ends in $t
+            $prev = array_fill(0, $n + 1, 0);
+            foreach ($t as $i => $tok) {
+                $row = array_fill(0, $n + 1, 0);
+                for ($j = 1; $j <= $n; $j++) {
+                    if ($quoted[$j - 1] === $tok['w']) {
+                        $row[$j] = $prev[$j - 1] + 1;
+                        if ($row[$j] > $best[0]) {
+                            $best = [$row[$j], $j, $i];
+                        }
+                    }
+                }
+                $prev = $row;
+            }
+            [$run, $qEnd, $tEnd] = $best;
+            if ($run < min(3, $n) || $n === 0) {
+                return null;
+            }
+            $first = max(0, $tEnd - $run + 1 - ($qEnd - $run));
+            $last = min(count($t) - 1, $tEnd + ($n - $qEnd));
+            return [$t[$first]['off'], $t[$last]['off'] + $t[$last]['len']];
+        };
+        $view = Format::sourcesView(self::SHOW_TOOL, [$passage + ['work' => $work]], $mark);
+        $item = $view['items'][0];
+        $where = Format::workLabel($work) . ($item['page'] !== null ? ', p. ' . $item['page'] : '');
+        $out = self::ok('The reader has a button under your answer that opens P' . $id . ' (' . $where . ').');
+        $out['structuredContent'] = $view;
+        $out['_meta'] = [Mcp::VIEW_DATA => $view];
+        return $out;
+    }
+
+    /**
+     * The result, with what the page view draws (Mcp::VIEW_URI) for accounts on the preview list (Context::preview);
+     * everyone else gets the result unchanged. The view's data goes in the result's _meta, which AI apps hand to the
+     * view and not to the model. Never in structuredContent: some apps (Claude Code, 2026-12-04) give the model the
+     * structuredContent in place of the text, which would take the full answer away from the AI.
+     * @param callable(): array $view
+     */
+    private static function withView(array $out, Context $ctx, callable $view): array
+    {
+        if (!$ctx->preview || ($out['isError'] ?? false)) {
+            return $out;
+        }
+        // The text is left exactly as everyone else gets it: the view only adds.
+        $out['_meta'] = [Mcp::VIEW_DATA => $view()];
+        return $out;
     }
 
     private static function ok(string $text): array

@@ -194,6 +194,16 @@ final class Config
                 $errors[] = 'links_file must be an absolute path';
             }
         }
+        if (array_key_exists('scan_dir', $values)) {
+            $d = $values['scan_dir'];
+            if ($d !== null && (!is_string($d) || !str_starts_with($d, '/') || str_contains($d, "\0"))) {
+                $errors[] = 'scan_dir must be an absolute path or null';
+            } elseif ($d !== null) {
+                $v['scan_dir'] = rtrim($d, '/') ?: '/';
+            }
+        } elseif ($base !== '') {
+            $v['scan_dir'] = dirname($base) . '/scan';   // beside the config's folder: /srv/library/scan on the office server
+        }
         if (array_key_exists('wp_root', $values)) {
             $r = $values['wp_root'];
             if (!is_string($r) || !str_starts_with($r, '/') || str_contains($r, "\0")) {
@@ -332,6 +342,16 @@ final class Config
     public function stateDir(): string
     {
         return $this->values['state_dir'];
+    }
+
+    /**
+     * The page finder's copy of where the words sit on each scanned page (scan_dir; by default scan/ beside the
+     * config's folder), or null when there is none: the website then asks the Internet Archive itself (Scan).
+     */
+    public function scanDir(): ?string
+    {
+        $d = $this->values['scan_dir'] ?? null;
+        return is_string($d) && is_dir($d) ? $d : null;
     }
 
     /** The WordPress root allowed to serve the endpoint (wp_root; written by deploy.sh), or null. */
