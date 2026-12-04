@@ -202,7 +202,9 @@ function test_gaps_and_busy(): void
     assert_same('busy', data($r)['limit']);
     fclose($held[0]);
     assert_same(200, post(['quote' => 'be killing sin or it will'], [], '1.2.3.4', $config)->status, 'a slot is free');
-    fclose($held[1]);
+    foreach (array_slice($held, 1) as $h) {   // one slot since 2026-12-03 (KeyApi took the other)
+        fclose($h);
+    }
 }
 
 function test_only_the_website_may_call_it(): void

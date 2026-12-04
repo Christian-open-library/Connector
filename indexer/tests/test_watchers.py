@@ -140,8 +140,9 @@ class Watchers(unittest.TestCase):
             self.assertIn(f'good_run("{name}")', (ROOT / f'x/{script}.py').read_text(), f'{script} leaves its mark')
 
 
-    # decline-reuse (Matt, 2026-11-14; narrowed 2026-11-18): AI training, datasets, mirrors and the connector
-    # behind another service are never allowed and take no requests; the watchers suggest it with a fixed
+    # decline-reuse (Matt, 2026-11-14; narrowed 2026-11-18 and 2026-12-03): AI training, datasets and mirrors
+    # are never allowed and take no requests (the connector inside another app went to Matt's call on 12-03:
+    # a free church tool may get a key); the watchers suggest it with a fixed
     # standard reply that nothing a stranger typed shapes. More than 10 books or paid use is a license
     # request Matt decides ("license" on GitHub, "decide" by email).
     def watcher(self, name, answer):

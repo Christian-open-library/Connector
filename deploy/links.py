@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Personal connector links: each person gets their own URL with its own daily limit.
+"""Personal connector links: each person gets their own URL with its own daily limit. Also keys for free church tools:
+an app's server sends the key to POST /api/search and /api/check (plugin src/KeyApi.php): short excerpts and quotation
+checks only, the documents used by permission left out, never the AI connector itself.
 
 The list lives on homebox in ~/.config/library-connector/links.json (mode 600, with names and keys).
 The office server gets /srv/library/links/links.json with only each key's SHA-256, an id and the limits
 (see plugin src/Links.php). Every change re-uploads it (deploy/deploy-office.sh links).
 
     python3 -I deploy/links.py add "Ben Hailey" [--per-day 500] [--per-minute 30]   prints the new URL
+    python3 -I deploy/links.py add-key "Anchor Falls sermon tool" [--per-day 100] [--per-minute 10]   prints the new key
     python3 -I deploy/links.py list                    names, ids, limits, dates (no URLs)
-    python3 -I deploy/links.py show NAME_OR_ID         prints that link's URL
+    python3 -I deploy/links.py show NAME_OR_ID         prints that link's URL (or that key)
     python3 -I deploy/links.py rename NAME_OR_ID NEW_NAME
     python3 -I deploy/links.py revoke NAME_OR_ID       the URL stops working at once
     python3 -I deploy/links.py usage [YYYY-MM]         tool calls per link per day, from the server log
@@ -45,8 +48,10 @@ def base_url():
 
 def load():
     if not LOCAL.exists():
-        return {'links': []}
-    return json.loads(LOCAL.read_text())
+        return {'links': [], 'keys': []}
+    data = json.loads(LOCAL.read_text())
+    data.setdefault('keys', [])
+    return data
 
 
 def save(data):
@@ -58,18 +63,34 @@ def save(data):
     os.replace(tmp, LOCAL)
 
 
+def everything(data):
+    """Personal links and keys. Keys have their own list in the file ("keys"), so a copy of this script from before
+    keys (an old worktree) never sees them: it can't send a key as a personal link, which would make the server
+    refuse every link (Links::parse takes only ids starting with l). At worst its push drops the keys until the next
+    push from this version."""
+    return data['links'] + data['keys']
+
+
 def find(data, who):
-    hits = [l for l in data['links'] if l['id'] == who or l['name'].lower() == who.lower()]
+    hits = [l for l in everything(data) if l['id'] == who or l['name'].lower() == who.lower()]
     if len(hits) != 1:
         die(f'no single link named or numbered {who!r} (see: links.py list)')
     return hits[0]
 
 
+def is_key(link):
+    """A key for a church tool's server (KeyApi), not a personal connector link."""
+    return link['id'].startswith('k')
+
+
 def server_json(data):
-    """The server copy: active links only, hashes only."""
-    server = {'links': [{'id': l['id'], 'sha256': hashlib.sha256(l['key'].encode()).hexdigest(),
-                         'calls_per_day': l['calls_per_day'], 'calls_per_minute': l['calls_per_minute']}
-                        for l in data['links'] if not l.get('revoked')]}
+    """The server copy: active links and keys only, hashes only. Keys go in their own list, which the AI connector's
+    route never reads, so a key can't open the connector and a link can't be used as a key."""
+    def entry(l):
+        return {'id': l['id'], 'sha256': hashlib.sha256(l['key'].encode()).hexdigest(),
+                'calls_per_day': l['calls_per_day'], 'calls_per_minute': l['calls_per_minute']}
+    server = {'links': [entry(l) for l in data['links'] if not l.get('revoked')],
+              'api_keys': [entry(l) for l in data.get('keys', []) if not l.get('revoked')]}
     return json.dumps(server, indent=1) + '\n'
 
 
@@ -87,6 +108,8 @@ def main():
     sub = ap.add_subparsers(dest='cmd', required=True)
     a = sub.add_parser('add'); a.add_argument('name')
     a.add_argument('--per-day', type=int, default=500); a.add_argument('--per-minute', type=int, default=30)
+    k = sub.add_parser('add-key'); k.add_argument('name')
+    k.add_argument('--per-day', type=int, default=100); k.add_argument('--per-minute', type=int, default=10)
     sub.add_parser('list')
     s = sub.add_parser('show'); s.add_argument('who')
     r = sub.add_parser('rename'); r.add_argument('who'); r.add_argument('new_name')
@@ -97,32 +120,36 @@ def main():
     args = ap.parse_args()
     data = load()
 
-    if args.cmd == 'add':
+    if args.cmd in ('add', 'add-key'):
+        key = args.cmd == 'add-key'
         if not NAME_RE.fullmatch(args.name):
             die("names may use letters, digits, spaces and . , ' ( ) & _ - (60 at most)")
-        if any(l['name'].lower() == args.name.lower() and not l.get('revoked') for l in data['links']):
-            die(f'an active link is already named {args.name!r}')
-        if not (1 <= args.per_day <= 1_000_000 and 1 <= args.per_minute <= 100_000):
+        if any(l['name'].lower() == args.name.lower() and not l.get('revoked') for l in everything(data)):
+            die(f'an active link or key is already named {args.name!r}')
+        top = (100_000, 1_000) if key else (1_000_000, 100_000)   # the server's ranges (KeyApi::load, Links::parse)
+        if not (1 <= args.per_day <= top[0] and 1 <= args.per_minute <= top[1]):
             die('limits out of range')
-        ids = {l['id'] for l in data['links']}
-        lid = 'l' + secrets.token_hex(3)
+        ids = {l['id'] for l in everything(data)}
+        prefix = 'k' if key else 'l'
+        lid = prefix + secrets.token_hex(3)
         while lid in ids:
-            lid = 'l' + secrets.token_hex(3)
-        link = {'id': lid, 'name': args.name, 'key': secrets.token_urlsafe(32),
+            lid = prefix + secrets.token_hex(3)
+        link = {'id': lid, 'name': args.name, 'key': ('colk_' if key else '') + secrets.token_urlsafe(32),
                 'calls_per_day': args.per_day, 'calls_per_minute': args.per_minute,
                 'created': datetime.date.today().isoformat(), 'revoked': None}
-        data['links'].append(link)
+        data['keys' if key else 'links'].append(link)
         save(data)
         push(data)
-        print(f'{args.name} ({lid}): {base_url()}{link["key"]}')
+        print(f'{args.name} ({lid}): ' + (link['key'] if key else base_url() + link['key']))
     elif args.cmd == 'list':
-        for l in data['links']:
+        for l in everything(data):
             state = f'revoked {l["revoked"]}' if l.get('revoked') else 'active'
-            print(f'{l["id"]}  {l["name"]:<30} {l["calls_per_day"]}/day {l["calls_per_minute"]}/min  '
+            kind = 'key ' if is_key(l) else 'link'
+            print(f'{l["id"]}  {kind}  {l["name"]:<30} {l["calls_per_day"]}/day {l["calls_per_minute"]}/min  '
                   f'created {l["created"]}  {state}')
     elif args.cmd == 'show':
         l = find(data, args.who)
-        print(('REVOKED ' if l.get('revoked') else '') + base_url() + l['key'])
+        print(('REVOKED ' if l.get('revoked') else '') + (l['key'] if is_key(l) else base_url() + l['key']))
     elif args.cmd == 'rename':
         if not NAME_RE.fullmatch(args.new_name):
             die('bad name')

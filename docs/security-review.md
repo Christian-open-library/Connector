@@ -1,6 +1,6 @@
 # Security reviews
 
-*Newest first: 29 November 2026 (no per-person limits for the founder's account); 24 November 2026 (a closer look at heavy accounts); 23 November 2026 (which search settings missed); 22 November 2026 (password sign-in and a 12-month log limit); 20 November 2026, later (the tradition filter and Bible-verse order); 20 November 2026 (search fixes after a round of testing); 19 November 2026, later (a church's own documents first); 19 November 2026 (a daily reading limit); 16 November 2026 (the Browse page's search in the books, and before it the library search on the website); 14 November 2026 (the quotation checker on the
+*Newest first: 3 December 2026 (keys for free church tools); 29 November 2026 (no per-person limits for the founder's account); 24 November 2026 (a closer look at heavy accounts); 23 November 2026 (which search settings missed); 22 November 2026 (password sign-in and a 12-month log limit); 20 November 2026, later (the tradition filter and Bible-verse order); 20 November 2026 (search fixes after a round of testing); 19 November 2026, later (a church's own documents first); 19 November 2026 (a daily reading limit); 16 November 2026 (the Browse page's search in the books, and before it the library search on the website); 14 November 2026 (the quotation checker on the
 website; everything changed since 10 November)
 and 10 November 2026 (the whole connector). An earlier review of the first version ran on 8–9 November. All were carried out with Claude,
 Anthropic's AI; none was an outside audit.*
@@ -15,6 +15,25 @@ Anthropic's AI; none was an outside audit.*
   bodies that own them (limited per search and per person). It keeps no copy of your conversations or
   documents and doesn't log what you search for. Sign-in accounts are held by WorkOS. Details:
   [what happens to your question](https://christianopenlibrary.org/privacy.html).
+
+## 3 December 2026: keys for free church tools
+
+A church building a free tool of its own, such as a sermon-preparation helper for its pastors, can ask for a key.
+The tool's server sends the key with each request to two new addresses on the library's server: one searches the
+books, the other checks a quotation. The answers are the ones the website's search box gives: short passages of
+about 460 characters, each with its source. A key gets no whole passages, none of the connector's other tools, and
+nothing from the documents shown by permission (a quotation check may name such a document and link to its official
+copy, with none of its text). There is no sign-up page. Matt makes each key by hand and can withdraw it at once.
+
+| Question checked | Answer |
+|---|---|
+| Can a key be guessed? | No. Each is 43 random characters. The server keeps only a scrambled form (SHA-256) of each, so a copy of its list holds no working key. A wrong key is refused like no key at all. |
+| Can a key open the AI connector? | No. Keys sit in their own list, which the connector's address never reads, and a personal connector link doesn't work as a key. Tests cover both. |
+| Could a key leak through a web page? | A request sent from a web page is refused, so a tool that puts its key in a page stops working at once instead of leaking it quietly. The key goes in a request header, not in the address, so it isn't written into web logs along the way. |
+| Can keyed tools slow the connector or the website? | No. All keys together run one request at a time, and the next is told to wait a few seconds. With the website search (3 at once) and the quotation checker (1, switched off since 16 November), at least 3 of the server's 8 request handlers are always left for AI apps. A test checks that sum against the server's setting. Each request stops after 12 seconds. A test on the live server ran 4 searches at once with no slowdown. |
+| Can a key run up costs? | No. Each key has its own limits a minute and a day. All keys together may use at most 5% of the library's daily request and search-ranking limits. Past that, searches still answer, without the final ranking step. |
+| Can a key copy the library? | Each answer holds at most 8 short passages, and each key has a daily limit (100 requests unless Matt sets another). |
+| What is logged? | The key's ID, the answer's status and size, and the time taken. Never the words searched or checked, and never the key. |
 
 ## 29 November 2026: no per-person limits for the founder's account
 

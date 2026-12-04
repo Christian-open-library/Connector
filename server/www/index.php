@@ -9,6 +9,8 @@
  *   GET  /support.svg?theme=light|dark   the public cost card on the library's front page (Support)
  *   POST /check       the public quotation checker on the library's website, no sign-in (PublicCheck)
  *   POST /search      the public library search on the library's website, no sign-in (PublicSearch)
+ *   POST /api/search, POST /api/check   the same search and quotation check for a free church tool's server,
+ *                     with a key Matt hands out (KeyApi)
  *
  * Anything else answers 404 {}. The release layout is <release>/www/index.php next to <release>/src/.
  * The config path comes from the LIBRARY_CONFIG environment variable (set in the PHP-FPM pool).
@@ -93,6 +95,14 @@ if ($path === '/search' || $path === '/search/') {
     $body = (string) file_get_contents('php://input', false, null, 0, ColLibrary\PublicSearch::MAX_BODY + 1);
     $visitor = (string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? '');
     col_send(ColLibrary\PublicSearch::response($method, col_headers(), $body, $visitor), $method);
+    exit;
+}
+if (preg_match('#^/api/(search|check)/?$#D', $path, $api)) {
+    if (function_exists('set_time_limit')) {
+        @set_time_limit(ColLibrary\Http::TIME_LIMIT);
+    }
+    $body = (string) file_get_contents('php://input', false, null, 0, ColLibrary\KeyApi::MAX_BODY + 1);
+    col_send(ColLibrary\KeyApi::response($method, $api[1], col_headers(), $body), $method);
     exit;
 }
 $signedIn = is_array($oauth) && ($path === '/mcp' || $path === '/mcp/');

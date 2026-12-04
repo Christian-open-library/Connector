@@ -37,7 +37,7 @@ Each search result is marked as an exact, close, partial or loose match. "Close"
 
   It runs nightly and embeds only passages that are new. Before a build goes live, a scanner refuses text that looks aimed at an AI.
 - **`plugin/col-library-connector/src/`** (PHP 8.1 or later, no dependencies) is the MCP server: Streamable HTTP, protocol versions 2024-11-05 through 2026-07-28, search, reranking (Voyage rerank-3) and formatting. The same code can also run as a WordPress plugin.
-- **`server/www/index.php`** is the front controller for a plain PHP-FPM host. It handles the MCP endpoint, the OAuth discovery documents and the public cost card at `/support.svg`.
+- **`server/www/index.php`** is the front controller for a plain PHP-FPM host. It handles the MCP endpoint, the OAuth discovery documents, the public cost card at `/support.svg`, the website's search box (`/search`) and keys for free church tools (`/api/search`, `/api/check`).
 - **`deploy/`** holds the scripts that push builds and releases to the server over SSH, to an account that can only upload and run a few deploy commands. **`deploy/office/connector/`** is the server's configuration: nginx, PHP-FPM in a locked-down systemd sandbox, an outbound proxy that allows only the two services the connector needs, and the Cloudflare Tunnel.
 
 ## Sign-in, privacy and limits
@@ -47,6 +47,10 @@ Each search result is marked as an exact, close, partial or loose match. "Close"
 - **Logs:** they record the method, status and timing, whether the answer found a match (read from the answer's own header), and which search settings were used (such as an author or a church, by name of the setting only, never which author or church), with a pseudonymous id per person (part of a hash). Daily counts of answers that found nothing are kept as numbers only. Search text isn't logged unless debugging is turned on, and keys are always removed.
 - **Your questions:** to search by meaning, the search words are sent to Voyage AI. The library's Voyage account is opted out of data use. Voyage deletes them after processing. [What happens to your question](https://github.com/Christian-open-library/.github/blob/main/PRIVACY.md) lists everyone who sees it.
 - **Limits:** each person has daily limits on requests and on passages read in full (2,000 a day from `read_passage` and exact-mode search together; counts only, not which passages), and a daily cap keeps search spending in check. An account that reads far more of the library than study needs is paused until the library looks.
+
+## Keys for free church tools
+
+A church building a free tool of its own can ask for a key. With it, the tool's server can search the library and check quotations, with the same short passages the library's website shows. A key never gets whole books, the other tools, or the documents shown by permission. How to call it: [docs/keys.md](docs/keys.md).
 
 ## Security
 

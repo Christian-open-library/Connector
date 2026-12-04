@@ -34,8 +34,10 @@ final class PublicCheck
     public const MAX_BODY = 4096;
     /** Time allowed for one check (the signed-in tools get Http::TOOL_SECONDS). */
     public const SECONDS = 12.0;
-    /** Checks that may run at once. PHP-FPM has 8 workers for everything; the rest stay free for AI apps. */
-    public const SLOTS = 2;
+    /** Checks that may run at once. PHP-FPM has 8 workers for everything; the rest stay free for AI apps. One since
+     *  2026-12-03: the route has been off since 2026-11-16 ('public_check' => false), and keys (KeyApi) took the
+     *  other worker, so the sum stays within KeyApi's budget if it is ever turned back on. */
+    public const SLOTS = 1;
     /** Gaps ("...") allowed in one quotation: each piece is its own phrase search. */
     public const MAX_GAPS = 4;
     public const DEFAULT_ORIGINS = ['https://christianopenlibrary.org', 'https://www.christianopenlibrary.org'];
