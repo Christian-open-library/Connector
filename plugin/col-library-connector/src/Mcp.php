@@ -612,12 +612,14 @@ final class Mcp
      * Where the page view may reach: archive.org for an item's server (metadata), the item's own server for
      * search inside the book (ia*.us.archive.org today; other archive.org servers too, so a moved item still
      * works), and the IIIF image server for the page picture.
-     * Everything is fetched by the reader's AI app, never by this server.
+     * Everything is fetched by the reader's AI app, never by this server. It asks to write to the clipboard (Cite's
+     * Copy, BibTeX, RIS and Page link); an app may say no, and then the card shows the text selected to copy by hand.
      */
     public static function viewMeta(): array
     {
         return ['csp' => ['connectDomains' => ['https://archive.org', 'https://*.archive.org', 'https://mcp.christianopenlibrary.org'],
                           'resourceDomains' => ['https://iiif.archive.org']],
+                'permissions' => ['clipboardWrite' => new \stdClass()],
                 'prefersBorder' => true];
     }
 

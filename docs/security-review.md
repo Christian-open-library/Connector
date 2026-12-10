@@ -18,6 +18,15 @@ Anthropic's AI; none was an outside audit.*
   documents and doesn't log what you search for. Sign-in accounts are held by WorkOS. Details:
   [what happens to your question](https://christianopenlibrary.org/privacy.html).
 
+## 10 December 2026 (later): Cite inside the page view
+
+The page view's Cite button now makes the citation inside the chat (a footnote, BibTeX, RIS and the library's page
+link) instead of opening the website. It is made in the reader's app from what the page view already shows and from
+the Internet Archive's public record of the scan, which the page view already reads; nothing new goes to the
+library's server. The page view now asks the app for permission to write to the clipboard, and only to write: it
+can't read what is on the clipboard. An app that says no still gets the citation, shown selected for the reader to
+copy.
+
 ## 10 December 2026: a bigger daily search share, a research list, and Cite in the page view
 
 Each person's daily share of re-ranked searches went from about 90 to about 280, so a deep research run (several AI
