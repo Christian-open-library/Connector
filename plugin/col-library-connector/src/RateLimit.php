@@ -48,8 +48,12 @@ final class RateLimit
     private const CAPPED_DAY = 'voyage_capped';
     /** A person's allowance is at most this fraction of the daily Voyage budget: 1 / LINK_VOYAGE_DIVISOR. */
     public const LINK_VOYAGE_DIVISOR = 5;
-    /** Default max_voyage_tokens_per_person_per_day: about 90 re-ranked searches. */
-    public const PERSON_VOYAGE_DEFAULT = 1_000_000;
+    /** Default max_voyage_tokens_per_person_per_day: about 280 re-ranked searches at ~10,700 tokens each, enough for five
+     *  deep research runs; at most 15 cents a day at $0.05 per million (raised from 1M on 2026-12-10, Matt's go). */
+    public const PERSON_VOYAGE_DEFAULT = 3_000_000;
+    /** A signed-in account on homebox's "research" list (someone who wrote in about a research project) re-ranks this
+     *  many times a person's allowance, still never more than a fifth of the shared budget (2026-12-10). */
+    public const RESEARCH_MULTIPLE = 5;
     /** Default max_read_passages_per_person_per_day (Config explains the number). */
     public const READ_DEFAULT = 2000;
     /** Tool calls in a day that make an account "heavy" in readingReport (80% of a signed-in account's 500). */
@@ -650,12 +654,15 @@ final class RateLimit
     }
 
     /**
-     * Tokens per UTC day one person (link or account) may reserve for re-ranking: their allowance, never
-     * more than a fifth of the shared budget (at least 1, so the check stays meaningful).
+     * Tokens per UTC day one person (link or account) may reserve for re-ranking: their allowance (five times it for
+     * an account on the research list), never more than a fifth of the shared budget (at least 1, so the check stays
+     * meaningful).
      */
     private function linkVoyageMax(): int
     {
-        return max(1, min($this->personVoyageTokensPerDay, intdiv($this->voyageTokensPerDay, self::LINK_VOYAGE_DIVISOR)));
+        $own = ($this->link['research'] ?? false) === true
+            ? $this->personVoyageTokensPerDay * self::RESEARCH_MULTIPLE : $this->personVoyageTokensPerDay;
+        return max(1, min($own, intdiv($this->voyageTokensPerDay, self::LINK_VOYAGE_DIVISOR)));
     }
 
     private function now(): int

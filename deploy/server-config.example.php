@@ -69,8 +69,9 @@ return [
     'max_voyage_tokens_per_day' => 15_000_000,  // Voyage tokens per UTC day; beyond it, keyword search only. 0 disables Voyage.
     // One person's (personal link or signed-in account) daily re-ranking allowance, never more than a fifth
     // of the line above. Past it, their searches still use meaning + keyword, without re-ranking, until
-    // 00:00 UTC. Default 1,000,000 (about 90 re-ranked searches).
-    // 'max_voyage_tokens_per_person_per_day' => 1_000_000,
+    // 00:00 UTC. Default 3,000,000 (about 280 re-ranked searches; five times it for an account on the research
+    // list, deploy/members.py research.txt).
+    // 'max_voyage_tokens_per_person_per_day' => 3_000_000,
     // What one search costs: passages sent to the reranker and characters of each (defaults below).
     // 'rerank_candidates' => 50,
     // 'rerank_doc_chars'  => 800,

@@ -31,7 +31,7 @@ final class Config
         'max_calls_per_day'         => 10000,
         'max_voyage_tokens_per_day' => 15_000_000,
         // One person's daily re-ranking allowance (RateLimit; at most a fifth of the line above).
-        'max_voyage_tokens_per_person_per_day' => 1_000_000,
+        'max_voyage_tokens_per_person_per_day' => 3_000_000,   // RateLimit::PERSON_VOYAGE_DEFAULT
         // Passages of documents used by permission (the licensed shelf) one person may be given per UTC day (Licensed).
         'max_licensed_passages_per_person_per_day' => 100,
         // Passages read_passage and exact-mode search_library may give one person (account or personal link) in full

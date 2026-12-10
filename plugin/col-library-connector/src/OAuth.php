@@ -155,6 +155,14 @@ final class OAuth
         return $lists !== null && isset($lists['preview'][$sub]);
     }
 
+    /** True if homebox's "research" list has this account (2026-12-10: someone who wrote in about a research project):
+     *  a bigger daily re-ranking share (RateLimit::RESEARCH_MULTIPLE). Every other limit stays as it is. */
+    public function isResearch(string $sub): bool
+    {
+        $lists = $this->lists();
+        return $lists !== null && isset($lists['research'][$sub]);
+    }
+
     public function pausedMessage(): string
     {
         return 'This account is paused: it read far more of the library in a short time than study and quotation '
@@ -168,8 +176,9 @@ final class OAuth
         return $lists !== null && isset($lists['members'][$sub]);
     }
 
-    /** {members, blocked, paused, unlimited, preview} as sets from members.json, or null (with a log line) if missing or
-     *  unreadable. "paused", "unlimited" and "preview" are optional, and only entries shaped like WorkOS user ids count (the
+    /** {members, blocked, paused, unlimited, preview, research} as sets from members.json, or null (with a log line) if
+     *  missing or unreadable. "paused", "unlimited", "preview" and "research" are optional, and only entries shaped like
+     *  WorkOS user ids count (the
      *  deploy account checks the other two lists, not these); one that isn't a list is logged and treated as empty. */
     private function lists(): ?array
     {
@@ -200,6 +209,11 @@ final class OAuth
                 error_log('col-library-connector: "preview" in the member list at ' . $path . ' is not a list; ignored');
                 $d['preview'] = [];
             }
+            if (!is_array($d['research'] ?? [])) {
+                // A bad "research" raises nobody's share and switches off nothing else.
+                error_log('col-library-connector: "research" in the member list at ' . $path . ' is not a list; ignored');
+                $d['research'] = [];
+            }
             if (!is_array($d['unlimited'] ?? [])) {
                 // A bad "unlimited" lifts nobody's limits and switches off nothing else.
                 error_log('col-library-connector: "unlimited" in the member list at ' . $path . ' is not a list; ignored');
@@ -210,7 +224,7 @@ final class OAuth
                 static fn ($x): bool => is_string($x) && preg_match(self::SUB, $x) === 1));
             $cache[$path] = [$mtime, ['members' => $set($d['members']), 'blocked' => $set($d['blocked'] ?? []),
                 'paused' => $set($ids($d['paused'] ?? [])), 'unlimited' => $set($ids($d['unlimited'] ?? [])),
-                'preview' => $set($ids($d['preview'] ?? []))]];
+                'preview' => $set($ids($d['preview'] ?? [])), 'research' => $set($ids($d['research'] ?? []))]];
         }
         return $cache[$path][1];
     }
@@ -228,6 +242,7 @@ final class OAuth
                 'calls_per_day' => (int) ($this->s['calls_per_day'] ?? 500),
                 'calls_per_minute' => (int) ($this->s['calls_per_minute'] ?? 30)]
             + ($this->isPreview($sub) ? ['preview' => true] : [])
+            + ($this->isResearch($sub) ? ['research' => true] : [])
             // An unlimited account has no per-person limits and is in no pool (RateLimit::unlimited).
             + ($this->isUnlimited($sub) ? ['unlimited' => true]
             // Non-members share one "open" pool, capped below the global limits (RateLimit::pool).

@@ -18,6 +18,25 @@ Anthropic's AI; none was an outside audit.*
   documents and doesn't log what you search for. Sign-in accounts are held by WorkOS. Details:
   [what happens to your question](https://christianopenlibrary.org/privacy.html).
 
+## 10 December 2026: a bigger daily search share, a research list, and Cite in the page view
+
+Each person's daily share of re-ranked searches went from about 90 to about 280, so a deep research run (several AI
+researchers at once) fits in one day. The library-wide daily limit is unchanged, and no one person may use more than a
+fifth of it. Past their share, a person's searches still answer, without the final ranking step, and the note now
+says they can write in about a research project. Someone who does can be put on a private research list, kept on
+the library's own computers like the other lists, which gives five times the share and lifts nothing else: calls,
+reading limits and documents shown by permission stay as they are.
+
+The page view in AI apps gained a Cite button. It opens the library's own page link (the scan's ID and words from
+the book) on christianopenlibrary.org, where the citation is made in the reader's browser. Nothing new is sent to
+the library's server, and the link carries nothing from your question.
+
+| Question checked | Answer |
+|---|---|
+| Can someone put their own account on the research list? | No. Like the other lists, it is sent to the server with the member list, and a request can't change it. |
+| What if the list is broken? | Nobody's share is raised, and the block and pause lists still work. Tests cover this. |
+| Can the bigger share run up costs? | No. The library-wide daily limit still caps all re-ranking. A full day's share costs the library at most about 15 cents a person (a research-list account, about 75 cents). |
+
 ## 8 December 2026: the page view for everyone
 
 The page view, reviewed on 4 and 6 December, is now shown to everyone whose app can draw it (Claude, and apps that

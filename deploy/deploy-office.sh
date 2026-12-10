@@ -88,6 +88,7 @@ case "${1:-}" in
     record build "$id"
     record repo_commit "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["meta"]["repo_commit"])' "$dir/manifest.json")"
     record licensed_commit "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["meta"].get("licensed_commit",""))' "$dir/manifest.json")"
+    record scans_commit "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["meta"].get("scans_commit",""))' "$dir/manifest.json")"
     echo "--- $(date +%H:%M:%S) smoke test"
     python3 -I deploy/smoke.py "$(url_file)" ;;
   links)
