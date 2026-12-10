@@ -1,6 +1,6 @@
 # Security reviews
 
-*Newest first: 8 December 2026 (the page view for everyone); 6 December 2026 (the page finder answers the page view in ChatGPT); 4 December 2026, evening (a second look: page links, the page finder, connector links and the page view in Claude chats); 4 December 2026, later (the page finder); 4 December 2026 (church tools get a connector link, not a key); 3 December 2026 (keys for free church tools); 29 November 2026 (no per-person limits for the founder's account); 24 November 2026 (a closer look at heavy accounts); 23 November 2026 (which search settings missed); 22 November 2026 (password sign-in and a 12-month log limit); 20 November 2026, later (the tradition filter and Bible-verse order); 20 November 2026 (search fixes after a round of testing); 19 November 2026, later (a church's own documents first); 19 November 2026 (a daily reading limit); 16 November 2026 (the Browse page's search in the books, and before it the library search on the website); 14 November 2026 (the quotation checker on the
+*Newest first: 10 December 2026, evening (everything since 4 December: Cite, page links, the page view in other apps, the daily search share); 10 December 2026, later (Cite inside the page view); 10 December 2026 (a bigger daily search share, a research list, and Cite in the page view); 8 December 2026 (the page view for everyone); 6 December 2026 (the page finder answers the page view in ChatGPT); 4 December 2026, evening (a second look: page links, the page finder, connector links and the page view in Claude chats); 4 December 2026, later (the page finder); 4 December 2026 (church tools get a connector link, not a key); 3 December 2026 (keys for free church tools); 29 November 2026 (no per-person limits for the founder's account); 24 November 2026 (a closer look at heavy accounts); 23 November 2026 (which search settings missed); 22 November 2026 (password sign-in and a 12-month log limit); 20 November 2026, later (the tradition filter and Bible-verse order); 20 November 2026 (search fixes after a round of testing); 19 November 2026, later (a church's own documents first); 19 November 2026 (a daily reading limit); 16 November 2026 (the Browse page's search in the books, and before it the library search on the website); 14 November 2026 (the quotation checker on the
 website; everything changed since 10 November)
 and 10 November 2026 (the whole connector). An earlier review of the first version ran on 8–9 November. All were carried out with Claude,
 Anthropic's AI; none was an outside audit.*
@@ -17,6 +17,25 @@ Anthropic's AI; none was an outside audit.*
   bodies that own them (limited per search and per person). It keeps no copy of your conversations or
   documents and doesn't log what you search for. Sign-in accounts are held by WorkOS. Details:
   [what happens to your question](https://christianopenlibrary.org/privacy.html).
+
+## 10 December 2026, evening: everything since 4 December
+
+A review of all that changed since the 4 December evening review: Cite on the website and in the page view (the
+footnote, BibTeX, RIS and the page link), page links that reopen a page with the words marked, the page view in
+ChatGPT, Grok and Antigravity, the bigger daily search share and the research list, and the tool descriptions that
+now name the library "COL". It looked hardest at what comes from outside: page links anyone can write, book records
+from the Internet Archive, and the messages between the page view and the app it is shown in. One issue was found
+and is fixed.
+
+| Question checked | Answer |
+|---|---|
+| Could a book record put a command into a citation? | Partly. BibTeX is read by LaTeX, and Cite kept LaTeX's own characters (& % $ # _ ^ ~) as they were. A title with &, as 98 of the library's titles have, stopped a paper from building. A scan's record at the Internet Archive, which the website's page link uses for the title and writer, could also have carried an instruction written as ^^5c (a backslash to LaTeX), since only braces and backslashes were taken out. Nothing ran in the reader's browser or on the library's server; the risk was to someone building a paper from the citation. **Fixed:** these characters are now written the way LaTeX expects. Tests cover it. |
+| Could a page link show a page that isn't the library's, or run a script? | No. Its scan ID must be spelled like one and be on the library's published list of its scans. Its words are never shown as text: they only say where to mark the page, and marks appear only where the words are printed on it. The title and writer from the Internet Archive are shown as plain text. |
+| Can RIS lines be faked from a title? | No. Every RIS field is made one line before it is written, so a title can't start a field of its own. |
+| Can another page send the page view instructions? | No. The page view answers messages only from the app that shows it. It shows only text and the library's own icons, and opens only links the library's server made (https only). An app that won't let it copy gets the text selected to copy by hand; the page view never reads the clipboard. |
+| Did showing the page view in more apps widen anything? | No. An app that says it can show it gets the same view of the same passages, counted toward the same reading limit. The page finder still answers only the website, Claude's frame and ChatGPT's frame; in Grok and Antigravity the page view asks the Internet Archive instead. |
+| Does the bigger daily share make the shared limits easier to use up? | Somewhat. Accounts that aren't library members share 80% of the daily search-ranking budget. At about 280 re-ranked searches each, about 27 accounts in one day could use that share up (about 80 before). Searches would still answer, without the final ranking step, until the next day, and members, church links and the founder's account have their own 20%. Spending is still capped: the whole budget is at most about $5 a day. This is the shared-limits risk accepted on 10 November. |
+| Does "COL" in the tool descriptions change anything? | No. It only tells the AI that "COL" means this library. |
 
 ## 10 December 2026 (later): Cite inside the page view
 
