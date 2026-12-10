@@ -18,6 +18,16 @@ Anthropic's AI; none was an outside audit.*
   documents and doesn't log what you search for. Sign-in accounts are held by WorkOS. Details:
   [what happens to your question](https://christianopenlibrary.org/privacy.html).
 
+## 10 December 2026, afternoon: Cite for every passage, and a Zotero record on the website
+
+Cite in the page view now also works for passages typed up from a printed book and for documents used by
+permission: those citations give the address the text was copied from, or the official copy, which the page view
+already shows. On the website, a page opened in the page view now carries a hidden COinS record of the book (its
+title, writers, year, volume and scan link), the standard reference managers such as Zotero read from a page. Every
+value in it comes from the library's own record or the Internet Archive's public record of the scan, and is written
+as encoded text in one attribute, so none of it can run as code. Nothing new goes to the library's server or to
+anyone else.
+
 ## 10 December 2026, evening: everything since 4 December
 
 A review of all that changed since the 4 December evening review: Cite on the website and in the page view (the
