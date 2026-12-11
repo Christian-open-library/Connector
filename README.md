@@ -4,7 +4,7 @@ The AI connector for the [Christian Open Library](https://github.com/Christian-o
 
 It's a [Model Context Protocol](https://modelcontextprotocol.io) server. Your AI app asks it questions. It answers with passages quoted word for word from the library's copies of the books. Each comes with the author and title, and the year and page where the source gives them, so you can check them.
 
-**Use it:** in Claude, open the library's page in [Claude's connector directory](https://claude.ai/directory/connectors/christian-open-library) and choose **Connect**. In other AI apps, add `https://mcp.christianopenlibrary.org/mcp` as a connector. Sign in with Google, your email or GitHub. It's free. Step-by-step instructions are on the [library's front page](https://github.com/Christian-open-library).
+**Use it:** in Claude, open the library's page in [Claude's connector directory](https://claude.ai/directory/connectors/christian-open-library) and choose **Connect**. In ChatGPT, open its page in [ChatGPT's plugin directory](https://chatgpt.com/plugins/plugin_asdk_app_6b04d36830f88191950b1cfba6b19e55) and choose **Connect**. In other AI apps, add `https://mcp.christianopenlibrary.org/mcp` as a connector. Sign in with Google, your email or GitHub. It's free. Step-by-step instructions are on the [library's front page](https://github.com/Christian-open-library).
 
 This repository holds the parts of the connector that handle sign-in, what is logged, limits, what is sent to outside services, and how the server is locked down, so anyone can check what happens to their questions. The library's own search, quote-checking and page-matching code is not published (since December 2026).
 
