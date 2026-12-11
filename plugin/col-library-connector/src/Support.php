@@ -2,8 +2,8 @@
 /**
  * The public "Keep it running" card, GET /support.svg?theme=light|dark|site on the office server: this
  * month's running costs and how they are paid for, then the coming months and how much of each the
- * gifts so far cover, so people can fund months ahead. The library's GitHub front page shows it,
- * linked to the curator's GitHub Sponsors page. Totals only: no givers' names, no single gift.
+ * gifts so far cover, so people can fund months ahead. Retired from the public pages (2026-11-16).
+ * Totals only: no givers' names, no single gift.
  *
  * Where the numbers come from:
  *  - searches: the Voyage tokens this server was billed for (RateLimit::countSpend), priced here;
@@ -14,7 +14,7 @@
  *    A cost's kind is "fixed" (monthly), "once" or "metered" (by use). A coming month's given_cents
  *    is what monthly sponsors give. A month may carry "thanks": the name of someone who sponsored it
  *    and asked to be thanked by name (deploy/costs.json other_gifts); the card thanks them.
- * Arithmetic (the card makes no promise about how gifts are spent: they go to the curator personally):
+ * Arithmetic (the card makes no promise about how gifts are spent: they go to Miller Advisory LLC, which runs the library):
  * a month the curator covers (covered_by) needs no gifts, so its gifts count toward later months; a month
  * he covers in part (covered_cents, without covered_by) needs gifts only for the rest;
  * otherwise gifts beyond a month's costs count toward later months, and a shortfall is not carried.
@@ -38,7 +38,6 @@ final class Support
     public const PRICE = ['embed' => 2.0, 'rerank' => 5.0];
     /** Tokens Voyage gives free once per model; the first full build used up the embedding allowance. */
     public const FREE = ['rerank' => 200_000_000];
-    public const SPONSORS_URL = 'https://github.com/sponsors/mattm4444';
     public const SEARCH_LABEL = 'Searches (Voyage AI)';
     /** Coming months shown on the card. The projection runs up to PROJECT months to say how far gifts reach. */
     public const AHEAD = 3;
