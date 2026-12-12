@@ -21,6 +21,10 @@
  * (link_read:<id>; readRefusal before, countRead after), with a mark on the days a request was refused for that
  * limit (link_readcap:<id>). read_day counts every caller's passages.
  * Counts only: nothing says what was read. readingReport() gives the owner key the last 7 days of these.
+ *
+ * A licensed app's address (Links app_links) also has a count of its calls by UTC month (app_month:<id>, period
+ * YYYYMM), kept like the spend counters, so the app can be billed by use: appReport() gives the owner key these.
+ * Counts only: nothing says what was asked.
  * Like the other day counters they are deleted after a week.
  *
  * Failure policy if the state database cannot be used: tool calls are allowed (the library keeps
@@ -36,6 +40,8 @@ final class RateLimit
 {
     private const CALLS_MINUTE = 'calls_minute';
     private const CALLS_DAY = 'calls_day';
+    /** A licensed app address's calls by UTC month (app_month:<id>, period YYYYMM), kept for good like SPEND. */
+    public const APP_MONTH = 'app_month:';
     private const VOYAGE_DAY = 'voyage_tokens';
     /**
      * Kept for good, by UTC month (period YYYYMM): tokens Voyage billed by kind (spend_embed,
@@ -155,6 +161,9 @@ final class RateLimit
                 if ($this->link !== null) {
                     $this->add($db, 'link_minute:' . $this->link['id'], $minute, 1);
                     $this->add($db, 'link_day:' . $this->link['id'], $day, 1);
+                    if (($this->link['app'] ?? false) === true) {
+                        $this->add($db, self::APP_MONTH . $this->link['id'], (int) gmdate('Ym', $now), 1);
+                    }
                 }
                 if (($pool = $this->pool()) !== null) {
                     $this->add($db, 'pool_minute:' . $pool[0], $minute, 1);
@@ -171,7 +180,8 @@ final class RateLimit
                         OR (name LIKE 'visitor^_day:%' ESCAPE '^' AND period < ?)
                         OR (name <> ? AND name NOT LIKE 'link^_minute:%' ESCAPE '^' AND name NOT LIKE 'pool^_minute:%' ESCAPE '^'
                             AND name <> 'public_minute' AND name NOT LIKE 'visitor^_minute:%' ESCAPE '^'
-                            AND name NOT LIKE 'spend^_%' ESCAPE '^' AND period < ?)")
+                            AND name NOT LIKE 'spend^_%' ESCAPE '^' AND name NOT LIKE 'app^_month:%' ESCAPE '^'
+                            AND period < ?)")
                         ->execute([self::CALLS_MINUTE, $minute, $day, self::CALLS_MINUTE, $day - 7]);
                 }
                 return null;
@@ -439,6 +449,26 @@ final class RateLimit
         }
         return ['days' => $days, 'read' => $read, 'read_limit' => $this->readPerDay, 'heavy_calls' => self::HEAVY_CALLS,
                 'capped' => (object) $capped, 'heavy' => (object) $heavy];
+    }
+
+    /**
+     * For the owner key only (Mcp, method library/apps; homebox's deploy/apps.py): every licensed app address's tool
+     * calls by UTC month, {"<id>": {"YYYY-MM": calls}}. Ids only (names stay on homebox); counts only.
+     */
+    public function appReport(): array
+    {
+        $out = [];
+        $st = $this->db()->prepare("SELECT name, period, value FROM counters WHERE name LIKE 'app^_month:%' ESCAPE '^'
+            ORDER BY name, period");
+        $st->execute();
+        foreach ($st->fetchAll(\PDO::FETCH_NUM) as [$name, $period, $value]) {
+            $id = substr((string) $name, strlen(self::APP_MONTH));
+            if (!preg_match('/^l[0-9a-f]{6,16}$/D', $id) || !preg_match('/^(\d{4})(\d{2})$/D', (string) $period, $m)) {
+                continue;
+            }
+            $out[$id][$m[1] . '-' . $m[2]] = (int) $value;
+        }
+        return ['apps' => (object) array_map(fn (array $months): object => (object) $months, $out)];
     }
 
     /** True if the daily Voyage token budget has room for about $estimatedTokens more. */

@@ -16,6 +16,8 @@
 #                                                week), counts only, JSON (needs deploy/office/people-report-2026-12-03.sh once)
 #   deploy/deploy-office.sh accounts             7 days of call times and tools for the heaviest accounts, JSON (no searches;
 #                                                needs deploy/office/account-patterns-2026-11-24.sh once)
+#   deploy/deploy-office.sh apps                 each licensed app's tool calls per month (counts only), with what each month
+#                                                comes to (deploy/apps.py, private; reads the owner-only library/apps)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # user@host of the deploy account (on the maintainer's machine: ~/.config/library-connector/office-host)
@@ -143,8 +145,11 @@ PY
       | timeout --kill-after=30s 12m "${SSH[@]}" "$HOST" members ;;
   smoke)
     python3 -I deploy/smoke.py "$(url_file)" "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("release",""))' "$DEPLOYED" 2>/dev/null || true)" ;;
+  apps)
+    # deploy/apps.py (the licensed apps' names and terms) is kept out of the public copy.
+    if [ -f deploy/apps.py ]; then url_file > /dev/null; python3 -I deploy/apps.py report; else echo 'deploy/apps.py is not here'; exit 1; fi ;;
   status|rollback|errors|usage|accounts|people)
     "${SSH[@]}" "$HOST" "$1" ;;
   *)
-    sed -n '2,14p' "$0"; exit 1 ;;
+    sed -n '2,20p' "$0"; exit 1 ;;
 esac

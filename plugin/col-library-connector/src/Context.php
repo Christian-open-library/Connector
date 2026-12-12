@@ -18,6 +18,10 @@ final class Context
         public readonly bool $owner = false,   // the request came with the owner's url_key (Http::process)
         public readonly bool $preview = false,   // a signed-in account on homebox's "preview" list (OAuth::principal)
         bool $views = false,
+        public readonly bool $app = false,   // a licensed app's address (Links app_links): Store::hideForApps
+        /** @var list<int> works taken out for this app by hand (its address's hide_work_ids) */
+        public readonly array $appHidden = [],
+        public readonly bool $gift = false,   // a gift link (Links gift_links): Store::hideForGiftLinks
     ) {
         $this->views = $views || $preview;
     }
@@ -31,7 +35,15 @@ final class Context
     /** The same context with the page view on. */
     public function withViews(): self
     {
-        return new self($this->config, $this->limits, $this->log, $this->deadline, $this->owner, $this->preview, true);
+        return new self($this->config, $this->limits, $this->log, $this->deadline, $this->owner, $this->preview, true,
+            $this->app, $this->appHidden, $this->gift);
+    }
+
+    /** The build, with the works a licensed app or a gift link may not see left out when this request comes from one. */
+    public function store(): Store
+    {
+        $store = new Store($this->config->dataDir());
+        return $this->app ? $store->hideForApps($this->appHidden) : ($this->gift ? $store->hideForGiftLinks() : $store);
     }
 
     /** Seconds left before the deadline (negative once it has passed). */

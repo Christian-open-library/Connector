@@ -1,6 +1,6 @@
 # Security reviews
 
-*Newest first: 10 December 2026, evening (everything since 4 December: Cite, page links, the page view in other apps, the daily search share); 10 December 2026, later (Cite inside the page view); 10 December 2026 (a bigger daily search share, a research list, and Cite in the page view); 8 December 2026 (the page view for everyone); 6 December 2026 (the page finder answers the page view in ChatGPT); 4 December 2026, evening (a second look: page links, the page finder, connector links and the page view in Claude chats); 4 December 2026, later (the page finder); 4 December 2026 (church tools get a connector link, not a key); 3 December 2026 (keys for free church tools); 29 November 2026 (no per-person limits for the founder's account); 24 November 2026 (a closer look at heavy accounts); 23 November 2026 (which search settings missed); 22 November 2026 (password sign-in and a 12-month log limit); 20 November 2026, later (the tradition filter and Bible-verse order); 20 November 2026 (search fixes after a round of testing); 19 November 2026, later (a church's own documents first); 19 November 2026 (a daily reading limit); 16 November 2026 (the Browse page's search in the books, and before it the library search on the website); 14 November 2026 (the quotation checker on the
+*Newest first: 11 December 2026 (links that leave some texts out); 10 December 2026, evening (everything since 4 December: Cite, page links, the page view in other apps, the daily search share); 10 December 2026, later (Cite inside the page view); 10 December 2026 (a bigger daily search share, a research list, and Cite in the page view); 8 December 2026 (the page view for everyone); 6 December 2026 (the page finder answers the page view in ChatGPT); 4 December 2026, evening (a second look: page links, the page finder, connector links and the page view in Claude chats); 4 December 2026, later (the page finder); 4 December 2026 (church tools get a connector link, not a key); 3 December 2026 (keys for free church tools); 29 November 2026 (no per-person limits for the founder's account); 24 November 2026 (a closer look at heavy accounts); 23 November 2026 (which search settings missed); 22 November 2026 (password sign-in and a 12-month log limit); 20 November 2026, later (the tradition filter and Bible-verse order); 20 November 2026 (search fixes after a round of testing); 19 November 2026, later (a church's own documents first); 19 November 2026 (a daily reading limit); 16 November 2026 (the Browse page's search in the books, and before it the library search on the website); 14 November 2026 (the quotation checker on the
 website; everything changed since 10 November)
 and 10 November 2026 (the whole connector). An earlier review of the first version ran on 8–9 November. All were carried out with Claude,
 Anthropic's AI; none was an outside audit.*
@@ -17,6 +17,21 @@ Anthropic's AI; none was an outside audit.*
   bodies that own them (limited per search and per person). It keeps no copy of your conversations or
   documents and doesn't log what you search for. Sign-in accounts are held by WorkOS. Details:
   [what happens to your question](https://christianopenlibrary.org/privacy.html).
+
+## 11 December 2026: links that leave some texts out
+
+Two kinds of connector link can now see less of the library. A link given with a gift can be set to leave out the
+texts copied from the Christian Classics Ethereal Library (CCEL) and the documents used by permission of their owners.
+A licensed app's own address leaves out more: those texts, Documenting the American South and texts under a
+non-commercial licence. It also counts that address's calls by month, numbers only, so the app can be billed; nothing
+says what was asked. No app address exists yet.
+
+How it was checked: every tool reads the library through one place that drops the left-out works before anything is
+searched, counted or shown, so no tool can return them, name them in a citation or use them to rank other results. Each
+kind of link sits in its own list in the server's link file, so older server code, or an older copy of the script that
+writes the file, turns such a link off instead of giving it the whole library. 49 questions asked through a gift link
+on the real library returned none of the left-out works; the same questions through an ordinary link returned them in
+35 answers, and ordinary links answer as before. Nothing new is logged and nothing new goes to anyone else.
 
 ## 10 December 2026, afternoon: Cite for every passage, and a Zotero record on the website
 

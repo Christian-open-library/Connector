@@ -80,6 +80,8 @@ final class Mcp
 
     /** Reading counts for the owner key (RateLimit::readingReport); not a tool, not listed. */
     public const READING_METHOD = 'library/reading';
+    /** Licensed apps' calls by month for the owner key (RateLimit::appReport); not a tool, not listed. */
+    public const APPS_METHOD = 'library/apps';
 
     /**
      * The page view (MCP Apps, extension io.modelcontextprotocol/ui): a small page the AI app shows with a tool's
@@ -349,6 +351,13 @@ final class Mcp
                     $result = $ctx->limits->readingReport();
                     $error = null;
                     break;
+                case self::APPS_METHOD:
+                    if (!$ctx->owner) {   // the same answer as any unknown method
+                        return $this->fail($ctx, 404, $idJson, self::METHOD_NOT_FOUND, 'Method not found: ' . self::clip($method));
+                    }
+                    $result = $ctx->limits->appReport();
+                    $error = null;
+                    break;
                 default:
                     // Includes the legacy-only methods (initialize, ping, logging/setLevel).
                     return $this->fail($ctx, 404, $idJson, self::METHOD_NOT_FOUND, 'Method not found: ' . self::clip($method));
@@ -445,6 +454,8 @@ final class Mcp
                 'tools/call' => $this->callTool($params, $ctx),
                 // The owner key only (homebox's deploy/reading.py); anyone else gets "Method not found" like any unknown method.
                 self::READING_METHOD => $ctx->owner ? [$ctx->limits->readingReport(), null]
+                    : [null, [self::METHOD_NOT_FOUND, 'Method not found: ' . self::clip($method)]],
+                self::APPS_METHOD => $ctx->owner ? [$ctx->limits->appReport(), null]
                     : [null, [self::METHOD_NOT_FOUND, 'Method not found: ' . self::clip($method)]],
                 // logging/setLevel, prompts/*, completion/*, and resources/* outside the preview: not declared.
                 default => [null, [self::METHOD_NOT_FOUND, 'Method not found: ' . self::clip($method)]],

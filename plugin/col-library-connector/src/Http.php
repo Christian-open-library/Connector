@@ -285,7 +285,8 @@ final class Http
                 return self::reject($log, 415, 'Unsupported Media Type: Content-Type must be application/json', ['type' => mb_substr($type, 0, 100)]);
             }
             $ctx = new Context($config, RateLimit::fromConfig($config, $log, $link), $log, $started + self::TOOL_SECONDS,
-                $link === null, ($link['preview'] ?? false) === true);
+                $link === null, ($link['preview'] ?? false) === true, false, ($link['app'] ?? false) === true,
+                $link['hide_work_ids'] ?? [], ($link['gift'] ?? false) === true);
             return ($mcp ?? new Mcp())->handle($method, $headers, $body, $ctx);
         } catch (\Throwable $e) {
             $log->error('internal_error', [
