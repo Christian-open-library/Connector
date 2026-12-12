@@ -15,8 +15,8 @@
  * never a full-library link.
  *
  * A gift link (a link given with a gift) is in its own list too, "gift_links" (the fields of an ordinary
- * link, "preview" included). Its requests see the library without CCEL's texts and the documents used by permission
- * (Store::hideForGiftLinks). The same reason for its own list: older code, or an older deploy/links.py, never turns it
+ * link, "preview" included). Its requests see the library without CCEL's texts, Documenting the American South,
+ * non-commercial texts and the documents used by permission (Store::hideForGiftLinks). The same reason for its own list: older code, or an older deploy/links.py, never turns it
  * into a full-library link; at worst it stops working until the next push from current code.
  *
  * The server keeps only the SHA-256 of each link's key, so a copy of the file gives no working URL.

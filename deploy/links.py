@@ -10,7 +10,8 @@ The office server gets /srv/library/links/links.json with only each key's SHA-25
     python3 -I deploy/links.py add "Ben Hailey" [--per-day 500] [--per-minute 30] [--gift]   prints the new URL
                                                        (--gift: a gift link from the start, see "gift" below)
     python3 -I deploy/links.py gift NAME_OR_ID on|off   a gift link (a link given with a gift) sees the
-                                                       library without CCEL's texts and the documents used by
+                                                       library without CCEL's texts, Documenting the American
+                                                       South, non-commercial texts and the documents used by
                                                        permission (Store::hideForGiftLinks); off gives them back
     python3 -I deploy/links.py add-key "Anchor Falls sermon tool" [--per-day 100] [--per-minute 10]   prints the new key
     python3 -I deploy/links.py add-app "Some app" [--per-day 500] [--per-minute 30]   a licensed app's own address: the
@@ -80,7 +81,7 @@ def everything(data):
     refuse every link (Links::parse takes only ids starting with l). At worst its push drops the keys until the next
     push from this version. App addresses have their own list ("apps") for the same reason: an older copy never sends one
     as an ordinary link, which would give that app the whole library. Gift links ("gift_links") likewise: an older copy
-    never sends one as an ordinary link, which would give it CCEL's texts and the documents used by permission."""
+    never sends one as an ordinary link, which would give it the texts a gift link leaves out."""
     return data['links'] + data['keys'] + data.get('apps', []) + data.get('gift_links', [])
 
 
@@ -139,7 +140,7 @@ def main():
     sub = ap.add_subparsers(dest='cmd', required=True)
     a = sub.add_parser('add'); a.add_argument('name')
     a.add_argument('--per-day', type=int, default=500); a.add_argument('--per-minute', type=int, default=30)
-    a.add_argument('--gift', action='store_true', help='a gift link: no CCEL texts or documents used by permission')
+    a.add_argument('--gift', action='store_true', help='a gift link: no CCEL, DocSouth, non-commercial or permission texts')
     g = sub.add_parser('gift'); g.add_argument('who'); g.add_argument('state', choices=['on', 'off'])
     ap_ = sub.add_parser('add-app'); ap_.add_argument('name')
     ap_.add_argument('--per-day', type=int, default=500); ap_.add_argument('--per-minute', type=int, default=30)
