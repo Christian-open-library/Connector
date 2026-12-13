@@ -16,6 +16,9 @@
 #                                                week), counts only, JSON (needs deploy/office/people-report-2026-12-03.sh once)
 #   deploy/deploy-office.sh accounts             7 days of call times and tools for the heaviest accounts, JSON (no searches;
 #                                                needs deploy/office/account-patterns-2026-11-24.sh once)
+#   deploy/deploy-office.sh backup DEST_DIR      fetch the office's newest encrypted backup of its settings into
+#                                                DEST_DIR/office-backup.tar.gz.age; fails if it is the one already there
+#                                                (needs deploy/office/office-backup-2026-12-13.sh once)
 #   deploy/deploy-office.sh apps                 each licensed app's tool calls per month (counts only), with what each month
 #                                                comes to (deploy/apps.py, private; reads the owner-only library/apps)
 set -euo pipefail
@@ -148,8 +151,24 @@ PY
   apps)
     # deploy/apps.py (the licensed apps' names and terms) is kept out of the public copy.
     if [ -f deploy/apps.py ]; then url_file > /dev/null; python3 -I deploy/apps.py report; else echo 'deploy/apps.py is not here'; exit 1; fi ;;
+  backup)
+    # Only homebox's settings-backup key can open the file; this checks it is one and not cut short.
+    dest=${2:?usage: deploy-office.sh backup DEST_DIR}
+    (umask 077; mkdir -p "$dest")
+    part="$dest/.office-backup.part"
+    (umask 077; timeout --kill-after=30s 15m "${SSH[@]}" "$HOST" backup > "$part") \
+      || { rm -f "$part"; echo "backup: the office PC sent no backup" >&2; exit 1; }
+    if [ "$(head -c 21 "$part")" != "age-encryption.org/v1" ] || [ "$(stat -c %s "$part")" -lt 1000 ]; then
+      rm -f "$part"; echo "backup: what came back is not an encrypted backup" >&2; exit 1
+    fi
+    # Each night's copy is encrypted afresh, so the same bytes mean the office made no new one.
+    if cmp -s "$part" "$dest/office-backup.tar.gz.age"; then
+      rm -f "$part"; echo "backup: the office PC made no new backup since the last fetch" >&2; exit 1
+    fi
+    mv -f "$part" "$dest/office-backup.tar.gz.age"
+    echo "backup: saved $dest/office-backup.tar.gz.age ($(du -h "$dest/office-backup.tar.gz.age" | cut -f1))" ;;
   status|rollback|errors|usage|accounts|people)
     "${SSH[@]}" "$HOST" "$1" ;;
   *)
-    sed -n '2,20p' "$0"; exit 1 ;;
+    sed -n '2,23p' "$0"; exit 1 ;;
 esac
