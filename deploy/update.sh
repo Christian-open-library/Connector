@@ -3,6 +3,7 @@
 #
 #   deploy/update.sh
 #   COL_FORCE=1 deploy/update.sh     rebuild even with no new books (a change in the build code alone)
+#   COL_NO_DEPLOY=1 deploy/update.sh build and check but stop before going live (test a big batch first)
 #
 # Runs `python -m indexer.pipeline nightly`: pull the books repo; if its commit differs from the one
 # in data/deployed.json, rebuild, embed only the new passages (the embedding cache keeps the rest,
@@ -11,7 +12,7 @@
 # Around it:
 #  - a lock (data/update.lock): one run at a time; a run that finds the lock held exits quietly;
 #  - the normal CPU and disk priority, with this user's other busy jobs lowered to nice 19 while it runs
-#    (deploy/yield_cpu.py: at nice 10 on 2026-12-07 the update waited for a CPU 90% of the time), and a time limit of 12 hours (a nightly after an indexer code change rebuilds every
+#    (deploy/yield_cpu.py: at nice 10 on 2026-12-07 the update waited for a CPU 90% of the time), and a time limit of 20 hours (raised from 12 on 2026-12-12 for the big merge, ~55,300 works; a nightly after an indexer code change rebuilds every
 #    work: ~6.5 h, ~9.6 h with a big book batch and a held-back work; 6 h cut off the 11-28 and 11-30 runs);
 #  - a log per day, data/logs/update-YYYYMMDD.log (appended), of which the newest 14 are kept.
 # It prints nothing when the update succeeds or there was nothing to do; on failure it prints one
@@ -22,7 +23,7 @@ umask 077
 PROJECT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 LOGS="$PROJECT/data/logs"
 KEEP_LOGS=14
-TIME_LIMIT=12h
+TIME_LIMIT=20h
 
 mkdir -p "$LOGS"
 LOG="$LOGS/update-$(date +%Y%m%d).log"

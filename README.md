@@ -51,12 +51,12 @@ Each search result is marked as an exact, close, partial or loose match. "Close"
 - **Sign-in:** the connector is an OAuth 2.1 resource server. [WorkOS AuthKit](https://workos.com) handles sign-in (a one-time code by email, Google, or GitHub). The connector checks each token's signature and claims itself.
 - **No user data:** the connector keeps no copy of conversations or documents. Sign-in accounts are held by WorkOS, not by the connector.
 - **Logs:** they record the method, status and timing, whether the answer found a match (read from the answer's own header), and which search settings were used (such as an author or a church, by name of the setting only, never which author or church), with a pseudonymous id per person (part of a hash). Daily counts of answers that found nothing are kept as numbers only. Search text isn't logged unless debugging is turned on, and keys are always removed.
-- **Your questions:** to search by meaning, the search words are sent to Voyage AI. The library's Voyage account is opted out of data use. Voyage deletes them after processing. [What happens to your question](https://github.com/Christian-open-library/.github/blob/main/PRIVACY.md) lists everyone who sees it.
+- **Your questions:** to search by meaning, the search words are sent to Voyage AI. The library's Voyage account is opted out of data use. What Voyage keeps is set by [its own terms](https://www.voyageai.com/tos). [What happens to your question](https://github.com/Christian-open-library/.github/blob/main/PRIVACY.md) lists everyone who sees it.
 - **Limits:** each person has daily limits on requests and on passages read in full (2,000 a day from `read_passage` and exact-mode search together; counts only, not which passages), and a daily cap keeps search spending in check. An account that reads far more of the library than study needs is paused until the library looks.
 
 ## Links for church and ministry tools
 
-A church or ministry building a tool for its own people can ask for its own link to the connector at hello@christianopenlibrary.org. The link is a remote MCP address with its own daily limits, so the group's tool gets every tool and full passages without each person signing in. The rules are on the website's [Download page](https://christianopenlibrary.org/download.html#church).
+A church or ministry building a tool for its own people can ask for its own link to the connector at hello@christianopenlibrary.org. The link is a remote MCP address with its own daily limits, so the group's tool gets the connector's tools and full passages without each person signing in. The church first replies that it agrees to the terms. The link runs under those terms and may change or end, with 30 days' notice where we can. Links are free and no gift is needed. If a church gives, its link leaves out texts whose owners don't allow commercial use: the Christian Classics Ethereal Library, Documenting the American South, the Perseus lexicon and documents used by permission. The rules are on the website's [Download page](https://christianopenlibrary.org/download.html#church).
 
 ## Security
 
@@ -68,6 +68,6 @@ A 75-question test checks whether the right book comes back. Today about 87% of 
 
 ## License
 
-The files in this repository are MIT (see [LICENSE](LICENSE)). The books themselves are public domain or Creative Commons and live in a separate repository.
+The files in this repository are MIT (see [LICENSE](LICENSE)). The books themselves are nearly all public domain or openly licensed, with a few church documents used by their owners' permission. They live in a separate repository.
 
 The Christian Open Library is an independent library, founded by [Matt Miller](https://github.com/mattm4444). If it's useful to you, you can give [monthly](https://buymeacoffee.com/christianopenlibrary/membership) or [once](https://buymeacoffee.com/christianopenlibrary), through [GitHub Sponsors](https://github.com/sponsors/Christian-open-library), or send Bitcoin over Lightning to `mattm4444@strike.me`. Every way to give is on the [Give page](https://christianopenlibrary.org/support.html).

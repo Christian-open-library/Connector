@@ -218,7 +218,7 @@ def record_signups(total):
 
 
 def signup_line():
-    """"sign-ups: 12 accounts, +3 since 2026-11-10" for the nightly log ('' when there is no history)."""
+    """"sign-ups: N accounts, +M since YYYY-MM-DD" for the nightly log ('' when there is no history)."""
     try:
         days = json.loads(SIGNUPS.read_text())
     except (OSError, ValueError):

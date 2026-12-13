@@ -7,13 +7,13 @@ The list lives on homebox in ~/.config/library-connector/links.json (mode 600, w
 The office server gets /srv/library/links/links.json with only each key's SHA-256, an id and the limits
 (see plugin src/Links.php). Every change re-uploads it (deploy/deploy-office.sh links).
 
-    python3 -I deploy/links.py add "Ben Hailey" [--per-day 500] [--per-minute 30] [--gift]   prints the new URL
+    python3 -I deploy/links.py add "Jane Doe"   [--per-day 500] [--per-minute 30] [--gift]   prints the new URL
                                                        (--gift: a gift link from the start, see "gift" below)
     python3 -I deploy/links.py gift NAME_OR_ID on|off   a gift link (a link given with a gift) sees the
                                                        library without CCEL's texts, Documenting the American
                                                        South, non-commercial texts and the documents used by
                                                        permission (Store::hideForGiftLinks); off gives them back
-    python3 -I deploy/links.py add-key "Anchor Falls sermon tool" [--per-day 100] [--per-minute 10]   prints the new key
+    python3 -I deploy/links.py add-key "Example Church tool"    [--per-day 100] [--per-minute 10]   prints the new key
     python3 -I deploy/links.py add-app "Some app" [--per-day 500] [--per-minute 30]   a licensed app's own address: the
                                                        library without the works an app may not be given (Store::hideForApps),
                                                        calls counted by month (deploy/deploy-office.sh apps)
