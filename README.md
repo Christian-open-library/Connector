@@ -1,6 +1,6 @@
 # Christian Open Library connector
 
-The AI connector for the [Christian Open Library](https://github.com/Christian-open-library). The library has 16,487 works, mostly Christian and nearly all public domain. They include the Church Fathers, the Reformers, the Puritans, Spurgeon, Edwards, creeds and confessions, and the historic records of more than 80 denominations. There are verse-by-verse commentaries, Greek and Hebrew study helps, sermons, the Princeton Review, poetry and fiction, and classic philosophy. Bible translations and classic Bible dictionaries are there too. You can search it all from AI apps such as Claude, ChatGPT, Gemini and Grok.
+The AI connector for the [Christian Open Library](https://github.com/Christian-open-library). The library has 23,369 works, mostly Christian and nearly all public domain. They include the Church Fathers, the Reformers, the Puritans, Spurgeon, Edwards, creeds and confessions, and the historic records of more than 80 denominations. There are verse-by-verse commentaries, Greek and Hebrew study helps, sermons, the Princeton Review, poetry and fiction, and classic philosophy. Bible translations and classic Bible dictionaries are there too. You can search it all from AI apps such as Claude, ChatGPT, Gemini and Grok.
 
 It's a [Model Context Protocol](https://modelcontextprotocol.io) server. Your AI app asks it questions. It answers with passages quoted word for word from the library's copies of the books. Each comes with the author and title, and the year and page where the source gives them, so you can check them.
 
@@ -27,9 +27,9 @@ Nine read-only tools:
 | `search_library` | Searches by meaning and by keyword together, then reranks the results. There is also an exact-phrase mode for a remembered quotation. Old spellings are matched automatically ("sinne" finds "sin"). |
 | `read_passage` | Reads a passage by its reference, or a work by printed page. |
 | `find_works` | Lists works by title, author, collection and years. |
-| `read_scripture` | Reads Bible passages in seven public-domain translations (Berean Standard Bible by default). |
+| `read_scripture` | Reads Bible passages in seven public-domain translations (Berean Standard Bible by default), or in the original Hebrew and Greek. |
 | `find_scripture_citations` | Finds which historic writers cited a verse, and where. |
-| `define_term` | Looks up words in older Bible and theological dictionaries. |
+| `define_term` | Looks up words in older Bible and theological dictionaries, and Greek and Hebrew words in the old lexicons. |
 | `check_quote` | Checks a quotation: did this author really write these words? It answers found word for word (with book, year, page and the sentences around it), found but worded differently (the real wording beside the one given, differences marked), found but by someone else (the earliest author in the library who used the words), or not found (which does not prove the quotation is false). For about 160 commonly quoted writers still in copyright (C. S. Lewis, John Piper), it says their books are not in the library. |
 | `trace_phrase` | Traces the history of a word or phrase in the library: the earliest works that use those exact words (with the writer's dates, and a note when a work was printed after its writer died), and how many works use it in each 50 years beside how many the library holds from then. Earliest in this library, not earliest ever. |
 | `find_quotations_of` | Finds passages where later writers quote or cite a given writer by name ("saith S. Austin", "Calvin, Inst. 3"), earliest first, with the words that name him. A named credit is the later writer's claim, not proof. |
