@@ -132,7 +132,11 @@ else
   [ -s /srv/library/config/config.php ] || fail "no settings to install"
   echo "settings: keeping /srv/library/config/config.php"
 fi
-[ -s "$STAGE/links.json" ] && put 640 libdeploy:libsrv "$STAGE/links.json" /srv/library/links/links.json
+# Install the staged links list once, then remove it.
+if [ -s "$STAGE/links.json" ]; then
+  put 640 libdeploy:libsrv "$STAGE/links.json" /srv/library/links/links.json
+  rm -f "$STAGE/links.json"
+fi
 install -d -m 755 /etc/library
 put 644 root:root "$P/php-fpm.conf" /etc/library/php-fpm.conf
 runuser -u libsrv -- php-fpm8.5 -t --fpm-config /etc/library/php-fpm.conf 2>&1 | tail -1
