@@ -14,7 +14,7 @@
  *    A cost's kind is "fixed" (monthly), "once" or "metered" (by use). A coming month's given_cents
  *    is what monthly sponsors give. A month may carry "thanks": the name of someone who sponsored it
  *    and asked to be thanked by name (deploy/costs.json other_gifts); the card thanks them.
- * Arithmetic (the card makes no promise about how gifts are spent: they go to Miller Advisory LLC, which runs the library):
+ * Arithmetic (the card makes no promise about how gifts are spent: they go to the Christian Open Library):
  * a month the curator covers (covered_by) needs no gifts, so its gifts count toward later months; a month
  * he covers in part (covered_cents, without covered_by) needs gifts only for the rest;
  * otherwise gifts beyond a month's costs count toward later months, and a shortfall is not carried.
