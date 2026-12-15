@@ -62,6 +62,14 @@ final class RateLimit
     public const RESEARCH_MULTIPLE = 5;
     /** Default max_read_passages_per_person_per_day (Config explains the number). */
     public const READ_DEFAULT = 2000;
+    /** Default max_read_passages_per_day, everyone together (Config explains the number). */
+    public const READ_ALL_DEFAULT = 50_000;
+    /**
+     * Share of a person's daily reading limit that marks the day "near" (link_readnear:<id>) for readingReport, so
+     * homebox can see an account that reads just under its limit day after day (a patient copying script) though no
+     * request of it was ever refused (2026-12-15).
+     */
+    public const READ_NEAR_SHARE = 0.75;
     /** Tool calls in a day that make an account "heavy" in readingReport (80% of a signed-in account's 500). */
     public const HEAVY_CALLS = 400;
 
@@ -84,6 +92,7 @@ final class RateLimit
         private readonly int $personVoyageTokensPerDay = self::PERSON_VOYAGE_DEFAULT,
         private readonly int $licensedPerDay = Licensed::PER_DAY_DEFAULT,
         private readonly int $readPerDay = self::READ_DEFAULT,
+        private readonly int $readAllPerDay = self::READ_ALL_DEFAULT,
     ) {
     }
 
@@ -101,6 +110,7 @@ final class RateLimit
             $config->maxVoyageTokensPerPersonPerDay(),
             $config->maxLicensedPassagesPerPersonPerDay(),
             $config->maxReadPassagesPerPersonPerDay(),
+            $config->maxReadPassagesPerDay(),
         );
     }
 
@@ -372,7 +382,20 @@ final class RateLimit
             return $this->write(function (\PDO $db) use ($day, $now, $what): ?string {
                 $had = $this->value($db, 'link_read:' . $this->link['id'], $day);
                 if ($had < $this->readPerDay) {
-                    return null;
+                    // Everyone together (read_day): a licensed app's address is never stopped by what others read.
+                    $all = $this->value($db, 'read_day', $day);
+                    if ($all < $this->readAllPerDay || ($this->link['app'] ?? false) === true) {
+                        return null;
+                    }
+                    if ($this->value($db, 'read_allcap', $day) === 0) {
+                        $this->add($db, 'read_allcap', $day, 1);
+                    }
+                    $hours = max(1, (int) ceil((86400 - $now % 86400) / 3600));
+                    return 'Daily reading limit for the whole library reached: everyone together has read '
+                        . number_format($all) . ' passages in full today. '
+                        . ($what === self::READ_EXACT ? 'Searching in the normal mode ("best") still works.' : 'Searching still works.')
+                        . ' The limit resets at 00:00 UTC, in about ' . $hours . ' hour' . ($hours === 1 ? '' : 's')
+                        . '. To read a whole work, open its "Copied from" link.';
                 }
                 if ($this->value($db, 'link_readcap:' . $this->link['id'], $day) === 0) {
                     $this->add($db, 'link_readcap:' . $this->link['id'], $day, 1);
@@ -409,7 +432,13 @@ final class RateLimit
         try {
             $this->write(function (\PDO $db) use ($n, $day): void {
                 if ($this->link !== null) {
-                    $this->add($db, 'link_read:' . $this->link['id'], $day, $n);
+                    $name = 'link_read:' . $this->link['id'];
+                    $before = $this->value($db, $name, $day);
+                    $this->add($db, $name, $day, $n);
+                    $near = (int) ceil($this->readPerDay * self::READ_NEAR_SHARE);
+                    if (!$this->unlimited() && $before < $near && $before + $n >= $near) {
+                        $this->add($db, 'link_readnear:' . $this->link['id'], $day, 1);
+                    }
                 }
                 $this->add($db, 'read_day', $day, $n);
             });
@@ -422,7 +451,8 @@ final class RateLimit
      * For the owner key only (Mcp, method library/reading; homebox's deploy/reading.py): the last 7 UTC days of
      * reading counts. days: the day numbers, oldest first; read: passages read_passage and exact-mode search gave
      * on each (everyone); capped: id => days that id was refused for its reading limit; heavy: id => days it made HEAVY_CALLS or more tool
-     * calls. Ids are the made-up ones (u + 12 hex for an account, a personal link's id), never names or emails.
+     * calls; near: id => days it read near_at (READ_NEAR_SHARE of its limit) or more; read_all_limit and all_capped: everyone's
+     * daily ceiling and, per day, 1 if it was reached. Ids are the made-up ones (u + 12 hex for an account, a personal link's id), never names or emails.
      */
     public function readingReport(): array
     {
@@ -430,10 +460,13 @@ final class RateLimit
         $days = range($today - 6, $today);
         $db = $this->db();
         $read = array_map(fn (int $d): int => $this->value($db, 'read_day', $d), $days);
+        $allcap = array_map(fn (int $d): int => $this->value($db, 'read_allcap', $d), $days);
         $capped = [];
         $heavy = [];
+        $near = [];
         $st = $db->prepare("SELECT name, period FROM counters WHERE period BETWEEN ? AND ? AND (
-                (name LIKE 'link^_readcap:%' ESCAPE '^' AND value >= 1) OR (name LIKE 'link^_day:%' ESCAPE '^' AND value >= ?))
+                (name LIKE 'link^_readcap:%' ESCAPE '^' AND value >= 1) OR (name LIKE 'link^_readnear:%' ESCAPE '^' AND value >= 1)
+                OR (name LIKE 'link^_day:%' ESCAPE '^' AND value >= ?))
             ORDER BY period");
         $st->execute([$days[0], $today, self::HEAVY_CALLS]);
         foreach ($st->fetchAll(\PDO::FETCH_NUM) as [$name, $period]) {
@@ -443,12 +476,16 @@ final class RateLimit
             }
             if ($kind === 'link_readcap') {
                 $capped[$id][] = (int) $period;
+            } elseif ($kind === 'link_readnear') {
+                $near[$id][] = (int) $period;
             } else {
                 $heavy[$id][] = (int) $period;
             }
         }
         return ['days' => $days, 'read' => $read, 'read_limit' => $this->readPerDay, 'heavy_calls' => self::HEAVY_CALLS,
-                'capped' => (object) $capped, 'heavy' => (object) $heavy];
+                'capped' => (object) $capped, 'heavy' => (object) $heavy, 'near' => (object) $near,
+                'near_at' => (int) ceil($this->readPerDay * self::READ_NEAR_SHARE),
+                'read_all_limit' => $this->readAllPerDay, 'all_capped' => $allcap];
     }
 
     /**
