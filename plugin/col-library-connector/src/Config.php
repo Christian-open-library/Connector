@@ -40,8 +40,9 @@ final class Config
         // 2,000 = a signed-in account's 500 calls a day x read_passage's default 4 passages (1 before, the passage,
         // 2 after), so ordinary use stays under it; reading whole books 20 or 21 passages at a time doesn't (2026-11-19).
         'max_read_passages_per_person_per_day' => 2000,
-        // The same passages for everyone together per UTC day (RateLimit::readRefusal): past it, nobody but the owner's
-        // unlimited account and licensed apps may read in full until 00:00 UTC. A crowd of accounts each staying under its
+        // The same passages for everyone together per UTC day (RateLimit::readRefusal): past it, until 00:00 UTC, only accounts that have
+        // read under RateLimit::READ_LIGHT (300) passages today, licensed apps and the owner's unlimited account may read
+        // in full, so ordinary readers never meet it even if nobody raises it in time. A crowd of accounts each staying under its
         // own limit is stopped here on its first day. 50,000 = 6.5x the busiest day so far (7,722 on 2026-12-12); at this
         // ceiling a full copy (8.68M passages) would take ~174 days. Raise it as the library grows (deploy/reading.py
         // alerts when a day passes READ_ALL_WARN of it). Added 2026-12-15 (copy audit, Matt: "do what you think is best").

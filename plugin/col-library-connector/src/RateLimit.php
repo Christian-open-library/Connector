@@ -65,6 +65,13 @@ final class RateLimit
     /** Default max_read_passages_per_day, everyone together (Config explains the number). */
     public const READ_ALL_DEFAULT = 50_000;
     /**
+     * Passages a person may still read today after everyone's ceiling is reached: the ceiling only stops accounts that
+     * have already read more than this today, so ordinary readers never meet it, even if the library outgrows the
+     * ceiling before anyone raises it (Matt, 2026-12-15: "dont screw anything up for people"). An active person read
+     * 14-39 passages a day on average in the week to 2026-12-15; a crowd of copying accounts reads far more each.
+     */
+    public const READ_LIGHT = 300;
+    /**
      * Share of a person's daily reading limit that marks the day "near" (link_readnear:<id>) for readingReport, so
      * homebox can see an account that reads just under its limit day after day (a patient copying script) though no
      * request of it was ever refused (2026-12-15).
@@ -384,7 +391,7 @@ final class RateLimit
                 if ($had < $this->readPerDay) {
                     // Everyone together (read_day): a licensed app's address is never stopped by what others read.
                     $all = $this->value($db, 'read_day', $day);
-                    if ($all < $this->readAllPerDay || ($this->link['app'] ?? false) === true) {
+                    if ($all < $this->readAllPerDay || $had < self::READ_LIGHT || ($this->link['app'] ?? false) === true) {
                         return null;
                     }
                     if ($this->value($db, 'read_allcap', $day) === 0) {
