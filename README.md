@@ -56,7 +56,7 @@ Each search result is marked as an exact, close, partial or loose match. "Close"
 
 ## Links for church and ministry tools
 
-A church or ministry building a tool for its own people can ask for its own link to the connector at hello@christianopenlibrary.org. The link is a remote MCP address with its own daily limits, so the group's tool gets the connector's tools and full passages without each person signing in. The church first replies that it agrees to the terms. The link runs under those terms and may change or end, with 30 days' notice where we can. Links are free and no gift is needed. If a church gives, its link leaves out texts whose owners don't allow commercial use: the Christian Classics Ethereal Library, Documenting the American South, the Perseus lexicon and documents used by permission. The rules are on the website's [Download page](https://christianopenlibrary.org/download.html#church).
+Each person can add the connector to their own AI app for free. A link shared by a church or ministry's whole group, or a tool it builds for its own people, needs a written license. Write to hello@christianopenlibrary.org. The link is a remote MCP address with its own daily limits, so the group's tool gets the connector's tools and full passages without each person signing in. It runs under the license and the terms. A licensed link leaves out texts whose owners don't allow commercial use: the Christian Classics Ethereal Library, Documenting the American South, the Perseus lexicon and documents used by permission. The rules are on the website's [rules page](https://christianopenlibrary.org/download.html#church).
 
 ## Security
 

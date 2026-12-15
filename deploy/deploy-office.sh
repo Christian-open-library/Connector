@@ -73,6 +73,13 @@ case "${1:-}" in
   build)
     dir=${2:?build directory}; id=$(basename "$dir")
     for f in manifest.json library.sqlite vectors.bin ids.bin; do [ -f "$dir/$f" ] || { echo "missing $dir/$f" >&2; exit 1; }; done
+    # One build upload at a time, and the office PC's own checks (name, sizes, dates, free room) before any byte
+    # is sent: a mismatch found after the upload costs the whole upload (2026-12-14).
+    mkdir -p "$HOME/.local/state"
+    exec 8>"$HOME/.local/state/library-deploy-build.lock"
+    flock -n 8 || { echo "another build upload is running; nothing was deployed" >&2; exit 1; }
+    echo "--- $(date +%H:%M:%S) preflight"
+    python3 -I deploy/preflight.py "$dir" || { echo "preflight failed: nothing was deployed" >&2; exit 1; }
     # Text aimed at an AI (THREAT-MODEL.md, T3): every passage reaches someone's AI chat, so a build with an
     # unreviewed hit is not deployed. Reviewed false positives: indexer/injection-allow.tsv. Book text in the
     # output is printed without control characters. The build step (indexer/pipeline.py) has already left

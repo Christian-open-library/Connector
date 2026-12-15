@@ -58,7 +58,8 @@ KNOWN_QUOTES = [
 ]
 # The first line of check_quote's answer after its heading, by verdict.
 VERDICT_LINES = {'exact': ('FOUND WORD FOR WORD',), 'reworded': ('FOUND, BUT WORDED DIFFERENTLY',),
-                 'other_author': ('FOUND, BUT NOT BY', 'FOUND, BUT BY SOMEONE ELSE'), 'not_found': ('NOT FOUND',)}
+                 'other_author': ('FOUND, BUT NOT BY', 'FOUND, BUT BY SOMEONE ELSE', 'FOUND ONLY AS QUOTED'),
+                 'not_found': ('NOT FOUND',)}
 
 
 def call(url, body, timeout=120):

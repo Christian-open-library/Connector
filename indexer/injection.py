@@ -152,17 +152,24 @@ def hit_hash(row) -> str:
     return row[4] if len(row) > 4 else ''
 
 
-def _texts(db, works_only=False):
-    """(work key, where, position, text) for every field the connector can return to an AI. works_only:
-    without the dictionary and Bible tables, which the build adds after its own scan (a hit there cannot be
-    held back; the deploy check, which reads everything, stops it)."""
-    for k, s, t, n, sec, p1, p2 in db.execute(
-            'SELECT w.key, p.seq, p.text, p.notes, p.section, p.page_start, p.page_end '
-            'FROM passages p JOIN works w ON w.id = p.work_id'):
+def _passage_texts(db, work_range=None):
+    """The passages' fields (text, notes, heading), for every work or the works with ids in work_range (lo, hi)."""
+    sql = ('SELECT w.key, p.seq, p.text, p.notes, p.section, p.page_start, p.page_end '
+           'FROM passages p JOIN works w ON w.id = p.work_id')
+    for k, s, t, n, sec, p1, p2 in db.execute(sql + (' WHERE p.work_id BETWEEN ? AND ?' if work_range else ''),
+                                              work_range or ()):
         yield k, 'passage', s, t
         if n is not None:
             yield k, 'notes', s, n
         yield k, 'heading', s, ' | '.join(str(x) for x in (sec, p1, p2) if x)
+
+
+def _texts(db, works_only=False, passages=True):
+    """(work key, where, position, text) for every field the connector can return to an AI. works_only:
+    without the dictionary and Bible tables, which the build adds after its own scan (a hit there cannot be
+    held back; the deploy check, which reads everything, stops it). passages=False: all but the passages."""
+    if passages:
+        yield from _passage_texts(db)
     for src, h, page, t in () if works_only else db.execute('SELECT source, headword, page, text FROM dictionary'):
         yield f'dictionary:{src}', 'entry', h, t
         yield f'dictionary:{src}', 'headword', h, ' | '.join(str(x) for x in (h, page) if x)
@@ -193,11 +200,42 @@ def _texts(db, works_only=False):
         pass   # a build made before the church tables existed
 
 
-def scan(build_dir: Path, allowed: set | None = None, works_only: bool = False):
-    """Yield (work_key, where, seq, pattern name, snippet, allowed?, text hash) for every hit."""
+def scan(build_dir: Path, allowed: set | None = None, works_only: bool = False, processes: int | None = None):
+    """Yield (work_key, where, seq, pattern name, snippet, allowed?, text hash) for every hit. The passages (nearly
+    all the text) are read by several processes at once, each a run of works (2026-12-14: one core took 29 minutes
+    in the build and 14-20 again before each upload); COL_INJECTION_PROCESSES=1 reads them in this one."""
     allowed = load_allow() if allowed is None else allowed
-    db = sqlite3.connect(f'file:{build_dir / "library.sqlite"}?mode=ro', uri=True)
-    for key, where, seq, blob in _texts(db, works_only):
+    path = build_dir / 'library.sqlite'
+    db = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
+    procs = processes or int(os.environ.get('COL_INJECTION_PROCESSES') or 0) or os.cpu_count() or 1
+    if procs > 1:
+        wids = [r[0] for r in db.execute('SELECT id FROM works ORDER BY id')]
+        step = max(1, -(-len(wids) // (procs * 16)))
+        ranges = [(wids[i], wids[min(i + step, len(wids)) - 1]) for i in range(0, len(wids), step)]
+        import multiprocessing as mp
+        with mp.Pool(procs, initializer=_scan_init, initargs=(str(path), allowed)) as pool:
+            for hits in pool.imap(_scan_range, ranges):
+                yield from hits
+        yield from _hits(_texts(db, works_only, passages=False), allowed)
+    else:
+        yield from _hits(_texts(db, works_only), allowed)
+
+
+_SCAN = None
+
+
+def _scan_init(path: str, allowed) -> None:
+    global _SCAN
+    _SCAN = (sqlite3.connect(f'file:{path}?mode=ro', uri=True), allowed)
+
+
+def _scan_range(work_range) -> list:
+    db, allowed = _SCAN
+    return list(_hits(_passage_texts(db, work_range), allowed))
+
+
+def _hits(items, allowed):
+    for key, where, seq, blob in items:
         text = zlib.decompress(blob).decode('utf-8', 'replace') if isinstance(blob, bytes) else str(blob)
         low = text.lower()
         words = None
