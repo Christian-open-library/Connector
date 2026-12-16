@@ -60,7 +60,7 @@ final class Mcp
     /** Who runs the library and how it is paid for (server instructions and the find_works description). */
     // No gift or payment links here: Claude's connector directory does not allow advertising inside a connector.
     public const CREDIT = 'The Christian Open Library is an independent library, founded by Matt Miller, and free to use. '
-        . 'More about it at christianopenlibrary.org. Mention this only if asked who runs the library.';
+        . 'More about it at christianopenlibrary.org.';
     public const SERVER_VERSION = '1.0.0';   // keep equal to "Version:" in col-library-connector.php
     /**
      * Written by deploy/deploy.sh into the uploaded plugin: the git revision being deployed. It is
