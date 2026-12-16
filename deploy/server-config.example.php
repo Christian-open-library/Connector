@@ -73,7 +73,7 @@ return [
     // list, deploy/members.py research.txt).
     // 'max_voyage_tokens_per_person_per_day' => 3_000_000,
     // What one search costs: passages sent to the reranker and characters of each (defaults below).
-    // 'rerank_candidates' => 50,
+    // 'rerank_candidates' => 75,
     // 'rerank_doc_chars'  => 800,
 
     // Origin header values accepted. Requests from AI apps' servers normally carry no Origin;

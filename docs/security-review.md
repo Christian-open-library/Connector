@@ -1,6 +1,6 @@
 # Security reviews
 
-*Newest first: 15 December 2026 (tighter daily reading limits); 13 December 2026, evening (everything since 10 December); 13 December 2026 (nightly settings backup for the office server); 12 December 2026 (a gift link leaves out the same texts as an app); 11 December 2026 (links that leave some texts out); 10 December 2026, evening (everything since 4 December: Cite, page links, the page view in other apps, the daily search share); 10 December 2026, later (Cite inside the page view); 10 December 2026 (a bigger daily search share, a research list, and Cite in the page view); 8 December 2026 (the page view for everyone); 6 December 2026 (the page finder answers the page view in ChatGPT); 4 December 2026, evening (a second look: page links, the page finder, connector links and the page view in Claude chats); 4 December 2026, later (the page finder); 4 December 2026 (church tools get a connector link, not a key); 3 December 2026 (keys for free church tools); 29 November 2026 (no per-person limits for the founder's account); 24 November 2026 (a closer look at heavy accounts); 23 November 2026 (which search settings missed); 22 November 2026 (password sign-in and a 12-month log limit); 20 November 2026, later (the tradition filter and Bible-verse order); 20 November 2026 (search fixes after a round of testing); 19 November 2026, later (a church's own documents first); 19 November 2026 (a daily reading limit); 16 November 2026 (the Browse page's search in the books, and before it the library search on the website); 14 November 2026 (the quotation checker on the
+*Newest first: 15 December 2026, evening (new Bible sources); 15 December 2026 (tighter daily reading limits); 13 December 2026, evening (everything since 10 December); 13 December 2026 (nightly settings backup for the office server); 12 December 2026 (a gift link leaves out the same texts as an app); 11 December 2026 (links that leave some texts out); 10 December 2026, evening (everything since 4 December: Cite, page links, the page view in other apps, the daily search share); 10 December 2026, later (Cite inside the page view); 10 December 2026 (a bigger daily search share, a research list, and Cite in the page view); 8 December 2026 (the page view for everyone); 6 December 2026 (the page finder answers the page view in ChatGPT); 4 December 2026, evening (a second look: page links, the page finder, connector links and the page view in Claude chats); 4 December 2026, later (the page finder); 4 December 2026 (church tools get a connector link, not a key); 3 December 2026 (keys for free church tools); 29 November 2026 (no per-person limits for the founder's account); 24 November 2026 (a closer look at heavy accounts); 23 November 2026 (which search settings missed); 22 November 2026 (password sign-in and a 12-month log limit); 20 November 2026, later (the tradition filter and Bible-verse order); 20 November 2026 (search fixes after a round of testing); 19 November 2026, later (a church's own documents first); 19 November 2026 (a daily reading limit); 16 November 2026 (the Browse page's search in the books, and before it the library search on the website); 14 November 2026 (the quotation checker on the
 website; everything changed since 10 November)
 and 10 November 2026 (the whole connector). An earlier review of the first version ran on 8–9 November. All were carried out with Claude,
 Anthropic's AI; none was an outside audit.*
@@ -17,6 +17,16 @@ Anthropic's AI; none was an outside audit.*
   bodies that own them (limited per search and per person). It keeps no copy of your conversations or
   documents and doesn't log what you search for. Sign-in accounts are held by WorkOS. Details:
   [what happens to your question](https://christianopenlibrary.org/privacy.html).
+
+## 15 December 2026, evening: new Bible sources
+
+The King James, American Standard, Douay-Rheims, Darby, Webster and Young's Bibles now come from eBible.org's
+public-domain files, not from copies made by the Christian Classics Ethereal Library (CCEL), and the Geneva Bible of
+1599 is added from the same place. Because they are no longer CCEL's copies, a link given with a gift and a licensed
+app's address may now read them. CCEL's dictionaries still stay out of both. The new word-by-word Greek and Hebrew and
+the cross references come from public-domain files too; each file is checked against a fixed fingerprint before it is
+used, so a changed file stops the update instead of reaching the library. How it was checked: a test gift link read
+the King James and the Geneva and still got no entries from CCEL's dictionaries; the link was then cancelled.
 
 ## 15 December 2026: tighter daily reading limits
 

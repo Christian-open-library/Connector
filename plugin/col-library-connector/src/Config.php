@@ -49,7 +49,10 @@ final class Config
         'max_read_passages_per_day' => 50_000,
         // Passages sent to the reranker per search, and characters of each (Search). These set what a
         // search costs: about rerank_candidates x rerank_doc_chars / 3.7 tokens (50 x 800: ~10,700, measured 2026-11-13).
-        'rerank_candidates'         => 50,
+        // 50 -> 75 on 2026-12-15 (stage 4a, 28,462 works): the 4,807 added books pushed known answers (Justin's
+        // First Apology, Julian of Norwich 1901) out of the first 50; on the 88 questions in-process, 74/80 at 50
+        // and 77/82 at 75 (the build before them: 78/82 at 50). Voyage tokens per search x1.52.
+        'rerank_candidates'         => 75,
         'rerank_doc_chars'          => 800,
         // The public quotation checker (PublicCheck, POST /check): off since 2026-11-16, when the website's library
         // search replaced it (the code stays for now). The pages that may call the public routes, and their limits per
