@@ -58,10 +58,10 @@ return [
     // IVF clusters scanned per meaning search (more = better recall, slower). Default 32.
     'nprobe' => 32,
 
-    // Optional approximate speed-up of the vector scan: fully score only this share (0 < x <= 1)
-    // of each scanned cluster's rows, picked by a cheap sign-bit pre-filter. Default 1.0 (all
-    // rows). Untested on real vectors; leave unset unless meaning search is too slow.
-    // 'vector_prefilter_keep' => 1.0,
+    // Share (0 < x <= 1) of the scanned clusters' rows the meaning search scores exactly, picked by
+    // their sign pattern (Search::signShortlist). Default 0.1: 99.2% of the exact top 100 on the 88
+    // evaluation questions, a quarter of the time (2026-12-16). 1.0 scores every row.
+    // 'vector_prefilter_keep' => 0.1,
 
     // Limits, shared by all callers. Over a limit, tool calls return a tool error explaining it.
     'max_calls_per_minute'      => 120,         // tool calls per minute (UTC minute)

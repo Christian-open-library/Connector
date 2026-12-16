@@ -6,7 +6,9 @@
  * - POST {base}/embeddings  input [query], input_type "query", output_dtype "float",
  *   encoding_format "base64" (little-endian float32), output_dimension = the build's dims.
  * - POST {base}/rerank      query, documents, top_k, truncation true -> data[].index/relevance_score.
- * Timeouts: connect 3 s, embed 8 s, rerank 10 s, always cut to the request's deadline. One retry
+ * Timeouts: connect 3 s, embed 8 s, rerank 10 s, always cut to the request's deadline. A search asks for its query's
+ * embedding before its keyword side runs (prefetchQuery) and waits for it afterwards, again at most 8 s. Connections to
+ * Voyage are kept between calls (share()). One retry
  * on 429/5xx or a failed connection. Every failure is a VoyageException whose message is safe to
  * log (it never contains the key or the query). Every attempt first reserves its estimated tokens
  * in RateLimit's daily budget (none is sent when that fails); after a decoded answer the
@@ -38,6 +40,9 @@ final class Voyage
     public const RERANK_TIMEOUT = 10.0;
     private const MAX_RESPONSE_BYTES = 4_000_000;
     private const CHARS_PER_TOKEN = 3.0;   // conservative for budget estimates (old spelling)
+
+    /** @var array{text:string, multi:\CurlMultiHandle, ch:\CurlHandle, state:\stdClass, t0:float}|null prefetchQuery's request */
+    private ?array $prefetch = null;
 
     /**
      * @param \Closure|null $transport replaces the HTTP call in tests:
@@ -104,15 +109,12 @@ final class Voyage
         }
         $this->requireConfigured();
         $estimate = self::estimateTokens($text) + 8;
-        $data = $this->post('/embeddings', [
-            'input' => [$text],
-            'model' => $this->embedModel,
-            'input_type' => 'query',
-            'output_dimension' => $this->dims,
-            'output_dtype' => 'float',
-            'encoding_format' => 'base64',
-            'truncation' => true,
-        ], self::EMBED_TIMEOUT, $deadline, $estimate);
+        $first = null;
+        if ($this->prefetch !== null && $this->prefetch['text'] === $text) {
+            $first = $this->collect($this->prefetch);   // attempt 1, under the usual retry rules
+        }
+        $this->prefetch = null;
+        $data = $this->post('/embeddings', $this->embedPayload($text), self::EMBED_TIMEOUT, $deadline, $estimate, $first);
         $emb = $data['data'][0]['embedding'] ?? null;
         if (is_string($emb)) {
             $bytes = base64_decode($emb, true);
@@ -131,6 +133,90 @@ final class Voyage
             $vec[$i] = (float) $x;
         }
         return $vec;
+    }
+
+    /**
+     * Starts embedding a query while the caller does other work (Search::best runs the keyword search meanwhile);
+     * embedQuery() with the same text collects the answer as its first attempt, with the same retry rules, budget
+     * and checks as before. Does nothing in fake mode, with a test transport, without curl's multi interface or with
+     * under 2 s left. Saves the embedding's wait, about 0.1-0.3 s a search (2026-12-16).
+     */
+    public function prefetchQuery(string $text, float $deadline): void
+    {
+        $this->prefetch = null;
+        if ($this->fake || $this->transport !== null || !$this->configured() || !function_exists('curl_multi_init')
+            || $this->dims < 1) {
+            return;
+        }
+        // The whole time left, not EMBED_TIMEOUT: the answer waits in the socket while the keyword search runs, and
+        // curl would count that wait against it.
+        $timeout = $deadline - microtime(true) - 0.5;
+        if ($timeout < 2.0) {
+            return;
+        }
+        $body = json_encode($this->embedPayload($text), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        if (!is_string($body)) {
+            return;
+        }
+        try {
+            $this->reserve(self::estimateTokens($text) + 8, false);
+        } catch (VoyageException) {
+            return;   // embedQuery meets the same refusal and reports it
+        }
+        $state = new \stdClass();
+        $ch = $this->handle($this->baseUrl . '/embeddings', $body, $timeout, $state);
+        $multi = curl_multi_init();
+        curl_multi_add_handle($multi, $ch);
+        // Until the request has gone out (at once on a kept connection; a new one needs its TLS handshake first),
+        // so Voyage works on it while PHP is busy elsewhere.
+        $until = microtime(true) + 0.3;
+        do {
+            curl_multi_exec($multi, $running);
+            if ($running === 0 || curl_getinfo($ch, CURLINFO_SIZE_UPLOAD_T) >= strlen($body)) {
+                break;
+            }
+            curl_multi_select($multi, 0.02);
+        } while (microtime(true) < $until);
+        $this->prefetch = ['text' => $text, 'multi' => $multi, 'ch' => $ch, 'state' => $state, 't0' => microtime(true)];
+    }
+
+    /**
+     * The answer to a prefetched request, shaped like send()'s. Waits at most EMBED_TIMEOUT from now, as a call made
+     * now would: a Voyage that does not answer costs no more than before.
+     */
+    private function collect(array $p): array
+    {
+        $until = microtime(true) + self::EMBED_TIMEOUT;
+        do {
+            $status = curl_multi_exec($p['multi'], $running);
+            if ($running > 0 && $status === CURLM_OK) {
+                curl_multi_select($p['multi'], 0.05);
+            }
+        } while ($running > 0 && $status === CURLM_OK && microtime(true) < $until);
+        if ($running > 0) {
+            $res = ['status' => 0, 'body' => '', 'error' => 'timed out', 'timeout' => true, 'retryAfter' => null];
+        } else {
+            $info = curl_multi_info_read($p['multi']);
+            $errno = is_array($info) ? (int) $info['result'] : curl_errno($p['ch']);
+            $res = $this->result($p['ch'], $errno === 0, $errno, $p['state']);
+        }
+        curl_multi_remove_handle($p['multi'], $p['ch']);
+        curl_multi_close($p['multi']);
+        return $res;
+    }
+
+    /** @return array<string,mixed> */
+    private function embedPayload(string $text): array
+    {
+        return [
+            'input' => [$text],
+            'model' => $this->embedModel,
+            'input_type' => 'query',
+            'output_dimension' => $this->dims,
+            'output_dtype' => 'float',
+            'encoding_format' => 'base64',
+            'truncation' => true,
+        ];
     }
 
     /**
@@ -287,7 +373,8 @@ final class Voyage
      * Each attempt reserves $estimate tokens before it is sent (see the class comment).
      * @throws VoyageException
      */
-    private function post(string $path, array $payload, float $timeout, float $deadline, int $estimate): array
+    private function post(string $path, array $payload, float $timeout, float $deadline, int $estimate,
+        ?array $first = null): array
     {
         $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
         if (!is_string($body)) {
@@ -298,9 +385,13 @@ final class Voyage
             if ($limit < 1.0) {
                 throw new VoyageException("$path: no time left before the request deadline");
             }
-            $this->reserve($estimate, $path === '/rerank');
             $t0 = microtime(true);
-            $res = $this->send($this->baseUrl . $path, $body, $limit);
+            if ($attempt === 1 && $first !== null) {
+                $res = $first;   // prefetchQuery sent it (and reserved its tokens)
+            } else {
+                $this->reserve($estimate, $path === '/rerank');
+                $res = $this->send($this->baseUrl . $path, $body, $limit);
+            }
             $ms = (int) round((microtime(true) - $t0) * 1000);
             $status = (int) ($res['status'] ?? 0);
             if ($status === 200) {
@@ -340,8 +431,21 @@ final class Voyage
         if (!function_exists('curl_init')) {
             return ['status' => 0, 'body' => '', 'error' => 'the curl extension is missing', 'timeout' => false, 'retryAfter' => null];
         }
-        $received = '';
-        $retryAfter = null;
+        $state = new \stdClass();
+        $ch = $this->handle($url, $body, $timeout, $state);
+        $ok = curl_exec($ch);
+        $errno = curl_errno($ch);
+        return $this->result($ch, $ok !== false && $errno === 0, $errno, $state);
+    }
+
+    /**
+     * A curl handle for one POST; the answer collects in $state (body, retryAfter). Connections to Voyage are kept
+     * and reused (share()): a new one through the server's proxy costs about 0.1 s (measured 2026-12-16).
+     */
+    private function handle(string $url, string $body, float $timeout, \stdClass $state): \CurlHandle
+    {
+        $state->body = '';
+        $state->retryAfter = null;
         $ch = curl_init($url);
         $options = [
             CURLOPT_POST => true,
@@ -355,35 +459,69 @@ final class Voyage
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_USERAGENT => 'col-library-connector',
-            CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$retryAfter): int {
+            CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use ($state): int {
                 if (stripos($line, 'retry-after:') === 0 && is_numeric(trim(substr($line, 12)))) {
-                    $retryAfter = (float) trim(substr($line, 12));
+                    $state->retryAfter = (float) trim(substr($line, 12));
                 }
                 return strlen($line);
             },
             // Collect the body ourselves so a runaway response cannot use up memory.
-            CURLOPT_WRITEFUNCTION => static function ($ch, string $chunk) use (&$received): int {
-                if (strlen($received) + strlen($chunk) > self::MAX_RESPONSE_BYTES) {
+            CURLOPT_WRITEFUNCTION => static function ($ch, string $chunk) use ($state): int {
+                if (strlen($state->body) + strlen($chunk) > self::MAX_RESPONSE_BYTES) {
                     return 0;   // aborts the transfer
                 }
-                $received .= $chunk;
+                $state->body .= $chunk;
                 return strlen($chunk);
             },
         ];
         if (defined('CURLOPT_PROTOCOLS') && defined('CURLPROTO_HTTPS')) {
             $options[CURLOPT_PROTOCOLS] = CURLPROTO_HTTPS;
         }
+        $share = self::share();
+        if ($share !== null) {
+            $options[CURLOPT_SHARE] = $share;
+        }
         curl_setopt_array($ch, $options);
-        $ok = curl_exec($ch);
+        return $ch;
+    }
+
+    /** send()'s answer for a finished handle. */
+    private function result(\CurlHandle $ch, bool $ok, int $errno, \stdClass $state): array
+    {
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        $errno = curl_errno($ch);
-        $error = $errno !== 0 ? curl_error($ch) : '';
-        if ($ok === false || $errno !== 0) {
+        if (!$ok || $errno !== 0) {
+            $error = curl_error($ch) ?: curl_strerror($errno);
             $timeout = $errno === 28;   // CURLE_OPERATION_TIMEDOUT
             return ['status' => 0, 'body' => '', 'error' => $timeout ? 'timed out' : "curl error $errno ($error)",
                     'timeout' => $timeout, 'retryAfter' => null];
         }
-        return ['status' => $status, 'body' => $received, 'error' => '', 'timeout' => false, 'retryAfter' => $retryAfter];
+        return ['status' => $status, 'body' => $state->body, 'error' => '', 'timeout' => false, 'retryAfter' => $state->retryAfter];
+    }
+
+    /**
+     * Connection, TLS session and DNS cache shared by this process's Voyage calls: across requests where PHP has
+     * persistent share handles (8.5+), else within one request (the re-ranking call reuses the embedding's).
+     */
+    private static function share(): ?object   // \CurlSharePersistentHandle (PHP 8.5+) or \CurlShareHandle
+    {
+        static $share = false;
+        if ($share === false) {
+            $share = null;
+            try {
+                $locks = [CURL_LOCK_DATA_DNS, CURL_LOCK_DATA_SSL_SESSION, CURL_LOCK_DATA_CONNECT];
+                if (function_exists('curl_share_init_persistent')) {
+                    $share = curl_share_init_persistent($locks);
+                } elseif (function_exists('curl_share_init') && defined('CURL_LOCK_DATA_CONNECT')) {
+                    $share = curl_share_init();
+                    foreach ($locks as $lock) {
+                        curl_share_setopt($share, CURLSHOPT_SHARE, $lock);
+                    }
+                }
+            } catch (\Throwable) {
+                $share = null;   // a curl without connection sharing: one connection per call, as before
+            }
+        }
+        return $share;
     }
 
     /** Voyage's error text ({"detail": ...}) for the log: short, key removed. */

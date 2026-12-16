@@ -54,6 +54,9 @@ final class Config
         // and 77/82 at 75 (the build before them: 78/82 at 50). Voyage tokens per search x1.52.
         'rerank_candidates'         => 75,
         'rerank_doc_chars'          => 800,
+        // Share of the meaning search's rows scored exactly (Search::signShortlist): the rest are passed over by their
+        // sign pattern first. 1 = score every row. 0.1 since 2026-12-16 (Search::signShortlist has the measurements).
+        'vector_prefilter_keep'     => 0.1,
         // The public quotation checker (PublicCheck, POST /check): off since 2026-11-16, when the website's library
         // search replaced it (the code stays for now). The pages that may call the public routes, and their limits per
         // visitor and for everyone together (their own counters, apart from the signed-in limits above), shared by
@@ -252,6 +255,10 @@ final class Config
                 $errors[] = "$k must be true or false";
             }
         }
+        $keep = $v['vector_prefilter_keep'];
+        if (!(is_float($keep) || is_int($keep)) || $keep <= 0 || $keep > 1) {
+            $errors[] = 'vector_prefilter_keep must be a number above 0 and at most 1';
+        }
         if (!in_array($v['log_level'], self::LOG_LEVELS, true)) {
             $errors[] = "log_level must be one of: " . implode(', ', self::LOG_LEVELS);
         }
@@ -433,6 +440,12 @@ final class Config
     public function maxReadPassagesPerDay(): int
     {
         return $this->values['max_read_passages_per_day'];
+    }
+
+    /** Config vector_prefilter_keep: above 0, at most 1 (checked when the file is read). */
+    public function prefilterKeep(): float
+    {
+        return (float) $this->values['vector_prefilter_keep'];
     }
 
     public function rerankCandidates(): int

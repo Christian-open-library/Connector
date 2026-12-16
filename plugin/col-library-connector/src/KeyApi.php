@@ -139,7 +139,7 @@ final class KeyApi
                 $store = new Store($config->dataDir());
                 $voyage = Voyage::forBuild($ctx, $store);
                 if ($what === 'search') {
-                    $search = new Search($store, $voyage, $ctx->deadline, $config->nprobe(), $log, 1.0,
+                    $search = new Search($store, $voyage, $ctx->deadline, $config->nprobe(), $log, $config->prefilterKeep(),
                         Search::EXACT_SCAN_MAX, $config->rerankCandidates(), $config->rerankDocChars());
                     $result = $search->best($input['q'], new Filters(author: $input['author'] !== '' ? $input['author'] : null),
                         PublicSearch::LIMIT);
