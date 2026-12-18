@@ -117,11 +117,12 @@ final class Mcp
 
     /** initialize / server/discover instructions (claude.ai currently does not pass them to the model). */
     public const INSTRUCTIONS = 'The Christian Open Library: 31,898 works, mostly Christian and nearly all public domain, from the '
-        . 'ancient times to the early 1900s (Puritans and Reformers in their original editions via EEBO-TCP, the '
-        . 'Church Fathers in Schaff\'s translation and in Greek, Latin and Syriac editions, Spurgeon, Edwards, Owen, Baxter, creeds and '
-        . 'confessions, the historic records of more than 80 denominations (constitutions, books of order and discipline, digests, and General Assembly, convention and conference minutes, before 1931), verse-by-verse commentaries such as Calvin, Matthew Henry and Keil and Delitzsch, '
+        . 'ancient times to the early 1900s (the Church Fathers in Schaff\'s translation and in Greek, Latin and Syriac editions, '
+        . 'Catholic writers such as Aquinas, Teresa of Ávila and Newman, '
+        . 'Puritans and Reformers in their original editions via EEBO-TCP, Spurgeon, Edwards, Owen, Baxter, creeds and '
+        . 'confessions, the historic records of more than 80 denominations (constitutions, books of order and discipline, digests, and General Assembly, convention and conference minutes, before 1931), verse-by-verse commentaries such as Calvin, Matthew Henry, Keil and Delitzsch and Haydock, '
         . 'sermons by text, Greek and Hebrew study helps, the Princeton Review, Christian poetry and fiction, classic philosophy, and more), '
-        . 'with Bible translations and older Bible and theological dictionaries. Search with several phrasings for '
+        . 'with Bible translations, older Bible and theological dictionaries and the Catholic Encyclopedia. Search with several phrasings for '
         . 'broad questions, and use exact mode for a remembered phrase. Most denominational documents are historical editions (before 1931): give the edition and year, and say that the church body\'s current rules may differ and that it may since have merged or divided. Some present-day church documents are included by permission of their owners (at present the URCNA\'s Church Order, Acts of Synod and study committee reports): their results say "Used by permission" and whether each is the current edition or an official record of a past synod; quote only what answers the question, never a whole document, credit the body, and give the "Official copy" link. When the user names their church, search with denomination set to it: that searches the records of the body and the bodies it descends from. To check whether an author really wrote a '
         . 'quotation, use check_quote, and report its answer (found word for word, worded differently, by someone '
         . 'else, or not found) as it gives it. Quote only words that appear verbatim in '
