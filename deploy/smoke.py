@@ -165,7 +165,8 @@ def main():
     check('check_quote', 'FOUND, BUT NOT BY Spurgeon' in text(r) and 'John Owen' in text(r),
           text(r).split('\n', 2)[1][:90] if text(r).count('\n') else text(r)[:90])
     _, r = call(url, {'jsonrpc': '2.0', 'id': 24, 'method': 'tools/call',
-                      'params': {'name': 'trace_phrase', 'arguments': {'phrase': 'covenant of redemption', 'limit': 2}}})
+                      'params': {'name': 'trace_phrase', 'arguments': {'phrase': 'covenant of redemption', 'limit': 6}}})
+    # limit 6, not 2: stage 4b (2026-12-18) added earlier users (Darrel 1617), so Walker is now third
     check('trace_phrase', 'Rutherford' in text(r) or 'Dickson' in text(r) or 'Walker' in text(r),
           text(r).split('\n', 1)[0][:90])
     _, r = call(url, {'jsonrpc': '2.0', 'id': 25, 'method': 'tools/call',
