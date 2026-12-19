@@ -18,9 +18,15 @@ final class Log
     public const QUERY_FIELDS = ['query', 'arguments', 'reference', 'term', 'phrase', 'text', 'q'];
 
     private const LEVELS = ['off' => 0, 'info' => 1, 'debug' => 2];
-    private const MAX_FILE_BYTES = 50_000_000;   // a month's log stops growing beyond this
-    /** Info and debug lines stop here, so a flood of them (anyone can cause 401s) never crowds out errors. */
-    private const MAX_INFO_BYTES = 40_000_000;
+    private const MAX_FILE_BYTES = 500_000_000;   // a month's log stops growing beyond this
+    /**
+     * Info and debug lines stop here, so a flood of them (anyone can cause 401s) never crowds out errors.
+     * Was 40 MB until 2026-12-18: the usage report's per-tool counts stop on 12-13 while daily totals go on, which
+     * fits December's log reaching it in the sign-up wave (the file size itself was not read). About 1.6 KB a call is an
+     * estimate (40 MB over a guessed call count for 12-01 to 12-13); at that, 450 MB holds a month of about 9,000 calls
+     * a day, and twelve full months would be about 6 GB.
+     */
+    public const MAX_INFO_BYTES = 450_000_000;
     /** Monthly files kept: the current month and the 11 before it. */
     public const KEEP_MONTHS = 12;
 

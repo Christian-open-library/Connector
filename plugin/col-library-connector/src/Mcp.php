@@ -681,6 +681,9 @@ final class Mcp
         if (in_array($name, self::FILTER_TOOLS, true)) {
             $this->trace['filters'] = self::filtersUsed($args);
         }
+        if ($name === self::VIEW_TOOL) {
+            $this->trace['view'] = self::viewKind($args['ref'] ?? null);
+        }
         if ($ctx->deadline - microtime(true) < self::MIN_SECONDS_LEFT) {
             // Only reachable inside a long batch: all calls of one HTTP request share its deadline.
             $this->trace['out_of_time'] = true;
@@ -745,6 +748,28 @@ final class Mcp
             $used[] = 'exact';
         }
         return implode(',', $used);
+    }
+
+    /**
+     * Which kind of page-view call this is, for the log line and the usage report (never the ref itself), as the card
+     * (page-view.html) sends them: 'page' (a passage: the AI showing a page, or the card asking for it once when the
+     * app handed it nothing), 'verses' (read_scripture's verses), 'shown' (the card loading the text round the
+     * quotation, which it does as soon as it is drawn), 'read_on' (Keep reading, Earlier pages or a chapter from
+     * Contents: a tap), 'bible' (the card's Bible opened or read on, in the BSB: a tap), 'bible_other' (another
+     * translation: a tap) or 'other'. Scan pages are found through the page finder, not show_page, so they are not here.
+     */
+    public static function viewKind(mixed $ref): string
+    {
+        $ref = is_string($ref) ? trim($ref) : '';
+        return match (true) {
+            preg_match('/^T\d{6,12}$/D', $ref) === 1 => 'shown',
+            preg_match('/^T\d{6,12}[+@-]$/D', $ref) === 1 => 'read_on',
+            preg_match('/^V\d{4,5}(?:\.\d{1,3}(?:-\d{1,3})?)?b?[+@-]?$/D', $ref) === 1 => 'bible',
+            preg_match('/^V\d{4,5}(?:\.\d{1,3}(?:-\d{1,3})?)?[a-zR][+@-]?$/D', $ref) === 1 => 'bible_other',
+            preg_match('/^B[a-z0-9]+-/i', $ref) === 1 => 'verses',
+            preg_match('/^P?\d{6,12}$/D', $ref) === 1 => 'page',
+            default => 'other',
+        };
     }
 
     /**
