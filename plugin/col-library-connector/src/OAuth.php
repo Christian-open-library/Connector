@@ -240,7 +240,8 @@ final class OAuth
     {
         return ['id' => 'u' . substr(hash('sha256', $sub), 0, 12),
                 'calls_per_day' => (int) ($this->s['calls_per_day'] ?? 500),
-                'calls_per_minute' => (int) ($this->s['calls_per_minute'] ?? 30)]
+                'calls_per_minute' => (int) ($this->s['calls_per_minute'] ?? 30),
+                'account' => true]   // limit messages say "this account", not "this link" (RateLimit::who)
             + ($this->isPreview($sub) ? ['preview' => true] : [])
             + ($this->isResearch($sub) ? ['research' => true] : [])
             // An unlimited account has no per-person limits and is in no pool (RateLimit::unlimited).

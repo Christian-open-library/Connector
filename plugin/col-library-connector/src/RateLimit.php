@@ -138,13 +138,13 @@ final class RateLimit
                     $max = $this->link['calls_per_minute'];
                     if ($this->value($db, 'link_minute:' . $this->link['id'], $minute) >= $max) {
                         $wait = 60 - $now % 60;
-                        return "Rate limit reached: this link allows at most $max tool calls per minute. "
+                        return "Rate limit reached: {$this->who()} allows at most $max tool calls per minute. "
                             . "Wait about $wait seconds, then try again.";
                     }
                     $max = $this->link['calls_per_day'];
                     if ($this->value($db, 'link_day:' . $this->link['id'], $day) >= $max) {
                         $hours = max(1, (int) ceil((86400 - $now % 86400) / 3600));
-                        return "Daily limit reached: this link allows at most $max tool calls per day. The limit "
+                        return "Daily limit reached: {$this->who()} allows at most $max tool calls per day. The limit "
                             . "resets at 00:00 UTC, in about $hours hour" . ($hours === 1 ? '' : 's') . '.';
                     }
                 }
@@ -717,6 +717,15 @@ final class RateLimit
      * re-ranking are still counted under its id, but no per-person limit refuses it. The server-wide limits
      * and the licensed allowance still apply.
      */
+    /**
+     * Who the per-person call limits belong to, in their messages: "this account" for a signed-in account
+     * (OAuth::principal marks it), else "this link" (KeyApi turns that into "this key"). Matt, 2026-12-19.
+     */
+    private function who(): string
+    {
+        return ($this->link['account'] ?? false) === true ? 'this account' : 'this link';
+    }
+
     private function unlimited(): bool
     {
         return ($this->link['unlimited'] ?? false) === true;
