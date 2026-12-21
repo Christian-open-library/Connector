@@ -277,6 +277,39 @@ final class RateLimit
     }
 
     /**
+     * One website search narrowed to a book or a few: counted for each of them against the visitor's searches inside
+     * one book per UTC day. $codes are PublicSearch::bookCodes, one for each work, which name neither the visitor nor
+     * the book; the day's are deleted the next day. Returns null (counted) or [limit, message, seconds to wait].
+     * @param list<string> $codes
+     * @return array{0: string, 1: string, 2: int}|null
+     */
+    public function takeBook(array $codes, int $max): ?array
+    {
+        $now = $this->now();
+        $day = intdiv($now, 86400);
+        $names = array_map(static fn (string $c): string => 'visitor_book:' . $c, $codes);
+        try {
+            return $this->write(function (\PDO $db) use ($names, $max, $now, $day): ?array {
+                foreach ($names as $name) {
+                    if ($this->value($db, $name, $day) >= $max) {
+                        $which = count($names) === 1 ? 'this book' : 'these books';
+                        return ['visitor_book', "You've reached today's limit of $max searches inside $which. You can still "
+                            . 'search the other books.', 86400 - $now % 86400];
+                    }
+                }
+                $db->prepare("DELETE FROM counters WHERE name LIKE 'visitor^_book:%' ESCAPE '^' AND period < ?")->execute([$day]);
+                foreach ($names as $name) {
+                    $this->add($db, $name, $day, 1);
+                }
+                return null;
+            });
+        } catch (\Throwable $e) {
+            $this->log?->error('ratelimit_unavailable', ['op' => 'takeBook', 'error' => $e->getMessage()]);
+            return ['unavailable', 'The search is not available right now. Please try again in a few minutes.', 60];
+        }
+    }
+
+    /**
      * The page finder's lookups (Scan) for one website visitor: its own counters, apart from the public search and
      * checker, so looking at pages never uses up anyone's searches. Returns null (counted) or [limit, message,
      * seconds to wait].

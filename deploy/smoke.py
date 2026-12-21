@@ -183,6 +183,11 @@ def main():
     first = hits[0] if hits else {}
     check('public search', code == 200 and acao == site and first.get('author') == 'John Owen'
           and '[[' in (first.get('text') or ''), f"{code} {len(hits)} hits {first.get('author') or d.get('error', '')}"[:90])
+    # Narrowed as the Browse page does it: a century needs the shelves list, a writer the library's names.
+    code, d, acao = public_check(base, site, {'q': 'assurance of salvation', 'period': '1500', 'author': 'John Calvin'}, '/search')
+    hits = d.get('hits') or []
+    check('public search, narrowed', code == 200 and bool(hits) and {h.get('author') for h in hits} == {'John Calvin'},
+          f"{code} {len(hits)} hits {d.get('error', '')}"[:90])
     code, d, acao = public_check(base, 'https://example.com', {'q': 'assurance of salvation'}, '/search')
     check('public search, other site', code == 403 and acao is None, str(code))
     # The page finder (POST /scan): Watson's Body of Divinity, a sideways microfilm scan, from the library's own copy.

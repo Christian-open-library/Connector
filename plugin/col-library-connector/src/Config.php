@@ -79,6 +79,11 @@ final class Config
         // as X followers grew; totals above raised from 30/min and 3,000/day the same day).
         'public_search'                      => true,
         'public_search_voyage_tokens_per_day' => 15_000_000,
+        // One visitor's searches a minute (12 since 2026-12-21: narrowing a search on the Browse page asks again), and a
+        // day inside any one book (RateLimit::takeBook): at 8 excerpts of 460 characters, 10 show at most ~37,000
+        // characters of it, so no book can be read out through the search box.
+        'public_search_visitor_per_minute'   => 12,
+        'public_search_book_per_day'         => 10,
         'allowed_origins'           => self::DEFAULT_ORIGINS,
         'log_level'                 => 'off',
         'log_queries'               => false,
@@ -104,6 +109,8 @@ final class Config
         'public_check_per_day'            => [0, 10_000_000],
         'public_check_cache_hours'        => [0, 168],
         'public_search_voyage_tokens_per_day' => [1, 1_000_000_000_000],
+        'public_search_visitor_per_minute' => [0, 10_000],
+        'public_search_book_per_day'       => [0, 1_000_000],
     ];
 
     private function __construct(private readonly array $values, private readonly string $path)
@@ -491,6 +498,18 @@ final class Config
     public function publicSearch(): bool
     {
         return $this->values['public_search'];
+    }
+
+    /** @return array{visitor_minute: int, visitor_day: int, minute: int, day: int} the website search's limits: the checker's, with its own a minute */
+    public function publicSearchLimits(): array
+    {
+        return ['visitor_minute' => $this->values['public_search_visitor_per_minute']] + $this->publicCheckLimits();
+    }
+
+    /** Searches one visitor may make inside any one book per UTC day. */
+    public function publicSearchBookPerDay(): int
+    {
+        return $this->values['public_search_book_per_day'];
     }
 
     /** Re-ranking tokens per UTC day for all public searches together (RateLimit counts them as one person). */

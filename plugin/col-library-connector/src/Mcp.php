@@ -753,8 +753,9 @@ final class Mcp
     /**
      * Which kind of page-view call this is, for the log line and the usage report (never the ref itself), as the card
      * (page-view.html) sends them: 'page' (a passage: the AI showing a page, or the card asking for it once when the
-     * app handed it nothing), 'verses' (read_scripture's verses), 'shown' (the card loading the text round the
-     * quotation, which it does as soon as it is drawn), 'read_on' (Keep reading, Earlier pages or a chapter from
+     * app handed it nothing), 'verses' (read_scripture's verses), 'shown' (the card OPENED, not
+     * only drawn: a shut card sends nothing, and the text round the quotation is asked for on the first opening, then
+     * once for each tab opened; checked in a stand-in app 2026-12-21), 'read_on' (Keep reading, Earlier pages or a chapter from
      * Contents: a tap), 'bible' (the card's Bible opened or read on, in the BSB: a tap), 'bible_other' (another
      * translation: a tap) or 'other'. Scan pages are found through the page finder, not show_page, so they are not here.
      */
