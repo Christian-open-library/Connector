@@ -14,6 +14,8 @@
 #  - the normal CPU and disk priority, with this user's other busy jobs lowered to nice 19 while it runs
 #    (deploy/yield_cpu.py: at nice 10 on 2026-12-07 the update waited for a CPU 90% of the time), and a time limit of 20 hours (raised from 12 on 2026-12-12 for the big merge, ~55,300 works; a nightly after an indexer code change rebuilds every
 #    work: ~6.5 h, ~9.6 h with a big book batch and a held-back work; 6 h cut off the 11-28 and 11-30 runs);
+#  - other jobs of this user go first if memory runs out (deploy/yield_cpu.py), and a run killed for memory is
+#    tried again, at most twice;
 #  - a log per day, data/logs/update-YYYYMMDD.log (appended), of which the newest 14 are kept.
 # It prints nothing when the update succeeds or there was nothing to do; on failure it prints one
 # line to stderr (cron mails it, if mail is set up). Exit status: the pipeline's.
@@ -45,9 +47,17 @@ started=$(date +%s)
 echo "=== $(stamp) update started" >>"$LOG"
 python3 -I "$PROJECT/deploy/yield_cpu.py" "$$" >>"$LOG" 2>&1 </dev/null &
 yielder=$!
-timeout --kill-after=5m "$TIME_LIMIT" \
-    "$PROJECT/.venv/bin/python" -u -m indexer.pipeline nightly ${MAX_DOLLARS:+--max-dollars "$MAX_DOLLARS"} >>"$LOG" 2>&1 </dev/null
-status=$?
+# Killed for memory (137) well inside the time limit: try again, at most twice (2026-12-21). The paid embeddings are
+# cached as they are made, so a new try repeats only unpaid steps.
+for try in 1 2 3; do
+    begun=$(date +%s)
+    timeout --kill-after=5m "$TIME_LIMIT" \
+        "$PROJECT/.venv/bin/python" -u -m indexer.pipeline nightly ${MAX_DOLLARS:+--max-dollars "$MAX_DOLLARS"} >>"$LOG" 2>&1 </dev/null
+    status=$?
+    [ "$status" = 137 ] && [ "$try" -lt 3 ] && [ $(($(date +%s) - begun)) -lt 43200 ] || break
+    echo "$(stamp) the update was killed (most likely out of memory): trying again in 5 minutes" >>"$LOG"
+    sleep "${COL_RETRY_WAIT:-300}"
+done
 kill "$yielder" 2>/dev/null
 minutes=$(( ($(date +%s) - started + 59) / 60 ))
 if [ "$status" = 124 ]; then
