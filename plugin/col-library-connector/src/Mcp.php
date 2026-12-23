@@ -116,7 +116,7 @@ final class Mcp
     public const RESOURCE_NOT_FOUND = -32002;
 
     /** initialize / server/discover instructions (claude.ai currently does not pass them to the model). */
-    public const INSTRUCTIONS = 'The Christian Open Library: 42,194 works, mostly Christian and nearly all public domain, from the '
+    public const INSTRUCTIONS = 'The Christian Open Library: 52,518 works, mostly Christian and nearly all public domain, from the '
         . 'ancient times to the early 1900s (the Church Fathers in Schaff\'s translation and in Greek, Latin and Syriac editions, '
         . 'Catholic writers such as Aquinas, Teresa of Ávila and Newman, '
         . 'Puritans and Reformers in their original editions via EEBO-TCP, Spurgeon, Edwards, Owen, Baxter, creeds and '

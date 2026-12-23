@@ -5,6 +5,9 @@
 #
 #   deploy/deploy-office.sh release              app code at git HEAD (plugin src + server/www), then smoke
 #   deploy/deploy-office.sh build BUILD_DIR      a finished index (data/build/<id>): upload, check, switch, smoke
+#   deploy/deploy-office.sh upload BUILD_DIR     the same checks and upload, but no switch: the live library doesn't change.
+#                                                For sending a build while its search tests still run; `build` then
+#                                                skips what is already done for that exact manifest
 #   deploy/deploy-office.sh links                the personal-links list (hashes only, from deploy/links.py)
 #   deploy/deploy-office.sh scan                 the page finder's copy of the scans' word positions (new or changed files)
 #   deploy/deploy-office.sh members              who may sign in (WorkOS users who are GitHub members; deploy/members.py),
@@ -29,6 +32,7 @@ CONF=$HOME/.config/library-connector
 URL_FILE=$CONF/connector-url-office
 SSH=(ssh -o BatchMode=yes -o ConnectTimeout=20)
 DEPLOYED=data/deployed-office.json
+UPLOADED=data/uploaded-office.json      # the build whose checks passed and whose upload began: "ID MANIFEST_SHA256"
 
 url_file() {   # the owner URL on the office domain
     if [ ! -s "$URL_FILE" ]; then
@@ -70,7 +74,7 @@ case "${1:-}" in
     "${SSH[@]}" "$HOST" activate-release "$rev"
     record release "$rev"
     python3 -I deploy/smoke.py "$(url_file)" "$rev" ;;
-  build)
+  build|upload)
     dir=${2:?build directory}; id=$(basename "$dir")
     for f in manifest.json library.sqlite vectors.bin ids.bin; do [ -f "$dir/$f" ] || { echo "missing $dir/$f" >&2; exit 1; }; done
     # One build upload at a time, and the office PC's own checks (name, sizes, dates, free room) before any byte
@@ -79,22 +83,33 @@ case "${1:-}" in
     exec 8>"$HOME/.local/state/library-deploy-build.lock"
     flock -n 8 || { echo "another build upload is running; nothing was deployed" >&2; exit 1; }
     echo "--- $(date +%H:%M:%S) preflight"
-    python3 -I deploy/preflight.py "$dir" || { echo "preflight failed: nothing was deployed" >&2; exit 1; }
+    # Sent ahead by `upload`, or cut off while sending (same manifest, so the same file checksums): its room on the
+    # office PC was checked and is partly or wholly taken by the build itself, and the injection check has passed.
+    # rsync sends only what is missing, and the office still checks every sha256 before it switches.
+    sum=$(sha256sum "$dir/manifest.json" | cut -d' ' -f1); sent=
+    if [ "$(cat "$UPLOADED" 2>/dev/null || true)" = "\"$id $sum\"" ]; then sent=--uploaded; fi
+    python3 -I deploy/preflight.py "$dir" $sent || { echo "preflight failed: nothing was deployed" >&2; exit 1; }
     # Text aimed at an AI (THREAT-MODEL.md, T3): every passage reaches someone's AI chat, so a build with an
     # unreviewed hit is not deployed. Reviewed false positives: indexer/injection-allow.tsv. Book text in the
     # output is printed without control characters. The build step (indexer/pipeline.py) has already left
     # out any work with such a hit, so this finds nothing new unless that step was skipped or the hit is in
     # a Bible or dictionary: it is the last check, and it stays all-or-nothing.
     echo "--- $(date +%H:%M:%S) injection check"
-    if ! scan=$(.venv/bin/python -m indexer.injection "$dir" 2>&1); then
+    if [ -n "$sent" ]; then
+        scan=; echo "injection check: passed before this build's upload began"
+    elif ! scan=$(.venv/bin/python -m indexer.injection "$dir" 2>&1); then
         printf '%s\n' "$scan" | head -n 40 | tr -d '\000-\010\013-\037\177' >&2
         echo "the injection check found text aimed at an AI in $id; nothing was deployed" >&2; exit 1
     fi
-    echo "injection check: $(printf '%s\n' "$scan" | grep -c '^allowed') allowed hit(s), none new"
+    [ -n "$sent" ] || echo "injection check: $(printf '%s\n' "$scan" | grep -c '^allowed') allowed hit(s), none new"
+    printf '"%s %s"\n' "$id" "$sum" > "$UPLOADED"
     echo "--- $(date +%H:%M:%S) upload"
     # zstd on the wire: about 20% fewer bytes (the office rsync decompresses; no change needed there)
     rsync -t --partial --info=progress2 -z --compress-choice=zstd --compress-level=3 -e "${SSH[*]}" "$dir/manifest.json" "$dir/library.sqlite" "$dir/vectors.bin" \
         "$dir/ids.bin" "$HOST:builds/$id/"
+    if [ "$1" = upload ]; then
+        echo "--- $(date +%H:%M:%S) sent ahead, not live: run the build command to switch"; exit 0
+    fi
     echo "--- $(date +%H:%M:%S) activate"
     "${SSH[@]}" "$HOST" activate-build "$id"
     record build "$id"
@@ -177,5 +192,5 @@ PY
   status|rollback|errors|usage|accounts|people)
     "${SSH[@]}" "$HOST" "$1" ;;
   *)
-    sed -n '2,23p' "$0"; exit 1 ;;
+    sed -n '2,26p' "$0"; exit 1 ;;
 esac
