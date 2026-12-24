@@ -39,6 +39,13 @@ final class Context
             $this->app, $this->appHidden, $this->gift);
     }
 
+    /** Whether this request is told of "Send to my e-reader" (ereader/README.md): never by a paid app's address or a gift link, since
+     *  sending is never sold or tied to a gift. */
+    public function eReader(): bool
+    {
+        return !$this->app && !$this->gift;
+    }
+
     /** The build, with the works a licensed app or a gift link may not see left out when this request comes from one. */
     public function store(): Store
     {

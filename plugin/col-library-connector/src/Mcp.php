@@ -540,6 +540,9 @@ final class Mcp
             return [null, [self::INVALID_PARAMS, 'Invalid params: unknown cursor']];
         }
         $tools = array_values($this->toolsByName());
+        if ($ctx->eReader() && method_exists($this->tools, 'withEReader')) {
+            $tools = array_map(($this->tools)::withEReader(...), $tools);
+        }
         $show = $this->showTool($ctx);
         if ($show !== null) {
             $tools[] = self::withView($show);

@@ -44,6 +44,8 @@ KNOWN_QUOTES = [
     ('worded differently (two words left out)',
      {'quote': 'Resolved, never to lose one moment of time; but improve it the most profitable way I possibly can',
       'author': 'Jonathan Edwards'}, 'reworded', 'Jonathan Edwards'),
+    ('worded differently (the credited writer\'s own line, not Tyndale\'s Bible: 2026-12-23)',
+     {'quote': 'Thou covenant not set a straunger ouer the.', 'author': 'Hugh Latimer'}, 'reworded', 'Hugh Latimer'),
     ('by someone else',
      {'quote': 'Be killing sin, or it will be killing you', 'author': 'Spurgeon'}, 'other_author', 'John Owen'),
     ('not by the credited author (misattributed)',
