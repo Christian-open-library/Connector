@@ -18,6 +18,12 @@ Anthropic's AI; none was an outside audit.*
   documents and doesn't log what you search for. Sign-in accounts are held by WorkOS. Details:
   [what happens to your question](https://christianopenlibrary.org/privacy.html).
 
+## 24 December 2026, later: daily limits
+
+- **Fixed:** searches inside one book or a few now have a daily limit, like reading.
+- **Fixed:** the daily limits on sending books to an e-reader now count people, not accounts.
+- **Fixed:** an account paused or closed on the connector can't send or download books either.
+
 ## 24 December 2026: shared links on the website
 
 A shared link now opens on the passage that was shared. The review read the page's new code.

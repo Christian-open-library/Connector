@@ -19,7 +19,8 @@
  * A person also has a daily count of passages from documents used by permission (link_licensed:<id>,
  * takeLicensed; src/Licensed.php), and of passages read_passage and exact-mode search gave them in full
  * (link_read:<id>; readRefusal before, countRead after), with a mark on the days a request was refused for that
- * limit (link_readcap:<id>). read_day counts every caller's passages.
+ * limit (link_readcap:<id>). read_day counts every caller's passages. Searches inside one book or a few (READ_FEW) have
+ * the same limits on counters of their own (link_few:<id>, few_day).
  * Counts only: nothing says what was read. readingReport() gives the owner key the last 7 days of these.
  *
  * A licensed app's address (Links app_links) also has a count of its calls by UTC month (app_month:<id>, period
@@ -401,6 +402,9 @@ final class RateLimit
     /** Where a refused reading request came from: read_passage, or search_library in exact mode. */
     public const READ_TOOL = 'read';
     public const READ_EXACT = 'exact';
+    /** Or a normal search narrowed to Search::FEW_WORKS works or fewer: the same limits on its own counters
+     *  (link_few:<id>, few_day). Why: DESIGN.md. */
+    public const READ_FEW = 'few';
 
     /**
      * Before the work of a reading request (read_passage, or search_library in mode "exact", which pages through
@@ -409,7 +413,8 @@ final class RateLimit
      * readingReport (link_readcap:<id>), so only a refused request marks it: 500 ordinary reads (4 passages each,
      * 2,000 in all) never do. The owner key is never refused. If the store can't be used, the request goes ahead
      * (as takeCall does: the library keeps working) and that is logged.
-     * @param string $what self::READ_TOOL or self::READ_EXACT (the wording of the refusal)
+     * @param string $what self::READ_TOOL or self::READ_EXACT (the wording of the refusal), or self::READ_FEW (its own
+     *        counters)
      */
     public function readRefusal(string $what = self::READ_TOOL): ?string
     {
@@ -418,12 +423,13 @@ final class RateLimit
         }
         $now = $this->now();
         $day = intdiv($now, 86400);
+        $few = $what === self::READ_FEW;
         try {
-            return $this->write(function (\PDO $db) use ($day, $now, $what): ?string {
-                $had = $this->value($db, 'link_read:' . $this->link['id'], $day);
+            return $this->write(function (\PDO $db) use ($day, $now, $what, $few): ?string {
+                $had = $this->value($db, ($few ? 'link_few:' : 'link_read:') . $this->link['id'], $day);
                 if ($had < $this->readPerDay) {
                     // Everyone together (read_day): a licensed app's address is never stopped by what others read.
-                    $all = $this->value($db, 'read_day', $day);
+                    $all = $this->value($db, $few ? 'few_day' : 'read_day', $day);
                     if ($all < $this->readAllPerDay || $had < self::READ_LIGHT || ($this->link['app'] ?? false) === true) {
                         return null;
                     }
@@ -431,16 +437,30 @@ final class RateLimit
                         $this->add($db, 'read_allcap', $day, 1);
                     }
                     $hours = max(1, (int) ceil((86400 - $now % 86400) / 3600));
+                    if ($few) {
+                        return 'Daily limit for the whole library reached: searches inside one book or a few have given '
+                            . 'everyone together ' . number_format($all) . ' passages in full today. Searching the whole '
+                            . 'library still works. The limit resets at 00:00 UTC, in about ' . $hours . ' hour'
+                            . ($hours === 1 ? '' : 's') . '. To read a whole work, open its "Copied from" link.';
+                    }
                     return 'Daily reading limit for the whole library reached: everyone together has read '
                         . number_format($all) . ' passages in full today. '
                         . ($what === self::READ_EXACT ? 'Searching in the normal mode ("best") still works.' : 'Searching still works.')
                         . ' The limit resets at 00:00 UTC, in about ' . $hours . ' hour' . ($hours === 1 ? '' : 's')
                         . '. To read a whole work, open its "Copied from" link.';
                 }
+                $hours = max(1, (int) ceil((86400 - $now % 86400) / 3600));
+                if ($few) {
+                    return 'Daily limit reached for searches inside one book or a few: they have given this account '
+                        . number_format($had) . ' passages in full today, and one account may have '
+                        . number_format($this->readPerDay) . ' a day. Searching the whole library still works. The limit '
+                        . 'resets at 00:00 UTC, in about ' . $hours . ' hour' . ($hours === 1 ? '' : 's') . '. The library '
+                        . 'is for study and quotation, not for copying books: to read a whole work, open its "Copied '
+                        . 'from" link. To ask for more, write to hello@christianopenlibrary.org.';
+                }
                 if ($this->value($db, 'link_readcap:' . $this->link['id'], $day) === 0) {
                     $this->add($db, 'link_readcap:' . $this->link['id'], $day, 1);
                 }
-                $hours = max(1, (int) ceil((86400 - $now % 86400) / 3600));
                 return 'Daily reading limit reached: this account has read ' . number_format($had)
                     . ' passages in full today, and one account may read ' . number_format($this->readPerDay)
                     . ' a day' . ($what === self::READ_EXACT ? ' (exact-mode search counts too, as it pages through books)' : '')
@@ -462,15 +482,23 @@ final class RateLimit
      * count can end over the limit by what requests already under way give (one request: at most 21 passages; a
      * burst: at most a minute's calls_per_minute requests). Counts only: nothing says
      * which passages. A write failure is logged; the passages were already given.
+     * @param string $what as for readRefusal: self::READ_FEW counts on its own counters
      */
-    public function countRead(int $n): void
+    public function countRead(int $n, string $what = self::READ_TOOL): void
     {
         if ($n <= 0) {
             return;
         }
         $day = intdiv($this->now(), 86400);
         try {
-            $this->write(function (\PDO $db) use ($n, $day): void {
+            $this->write(function (\PDO $db) use ($n, $day, $what): void {
+                if ($what === self::READ_FEW) {
+                    if ($this->link !== null) {
+                        $this->add($db, 'link_few:' . $this->link['id'], $day, $n);
+                    }
+                    $this->add($db, 'few_day', $day, $n);
+                    return;
+                }
                 if ($this->link !== null) {
                     $name = 'link_read:' . $this->link['id'];
                     $before = $this->value($db, $name, $day);
@@ -492,7 +520,7 @@ final class RateLimit
      * reading counts. days: the day numbers, oldest first; read: passages read_passage and exact-mode search gave
      * on each (everyone); capped: id => days that id was refused for its reading limit; heavy: id => days it made HEAVY_CALLS or more tool
      * calls; near: id => days it read near_at (READ_NEAR_SHARE of its limit) or more; read_all_limit and all_capped: everyone's
-     * daily ceiling and, per day, 1 if it was reached. Ids are the made-up ones (u + 12 hex for an account, a personal link's id), never names or emails.
+     * daily ceiling and, per day, 1 if it was reached; few: passages searches inside one book or a few gave everyone. Ids are the made-up ones (u + 12 hex for an account, a personal link's id), never names or emails.
      */
     public function readingReport(): array
     {
@@ -500,6 +528,7 @@ final class RateLimit
         $days = range($today - 6, $today);
         $db = $this->db();
         $read = array_map(fn (int $d): int => $this->value($db, 'read_day', $d), $days);
+        $few = array_map(fn (int $d): int => $this->value($db, 'few_day', $d), $days);
         $allcap = array_map(fn (int $d): int => $this->value($db, 'read_allcap', $d), $days);
         $capped = [];
         $heavy = [];
@@ -525,7 +554,7 @@ final class RateLimit
         return ['days' => $days, 'read' => $read, 'read_limit' => $this->readPerDay, 'heavy_calls' => self::HEAVY_CALLS,
                 'capped' => (object) $capped, 'heavy' => (object) $heavy, 'near' => (object) $near,
                 'near_at' => (int) ceil($this->readPerDay * self::READ_NEAR_SHARE),
-                'read_all_limit' => $this->readAllPerDay, 'all_capped' => $allcap];
+                'read_all_limit' => $this->readAllPerDay, 'all_capped' => $allcap, 'few' => $few];
     }
 
     /**

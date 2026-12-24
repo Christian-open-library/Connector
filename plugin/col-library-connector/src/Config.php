@@ -39,6 +39,8 @@ final class Config
         // per UTC day (RateLimit::readRefusal and countRead).
         // 2,000 = a signed-in account's 500 calls a day x read_passage's default 4 passages (1 before, the passage,
         // 2 after), so ordinary use stays under it; reading whole books 20 or 21 passages at a time doesn't (2026-11-19).
+        // The same number again, on a count of its own, for the passages normal searches inside one book or a few give
+        // (RateLimit::READ_FEW, 2026-12-24); the line below holds for those too.
         'max_read_passages_per_person_per_day' => 2000,
         // The same passages for everyone together per UTC day (RateLimit::readRefusal): past it, until 00:00 UTC, only accounts that have
         // read under RateLimit::READ_LIGHT (300) passages today, licensed apps and the owner's unlimited account may read

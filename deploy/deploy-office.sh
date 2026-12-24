@@ -166,7 +166,9 @@ PY
     flock -n 9 || { echo "members: another run is still going; skipped" >&2; exit 1; }
     # funding.py (the cost card's costs and gifts) is kept out of the public copy; without it the list goes as it is.
     attach() { if [ -f deploy/funding.py ]; then python3 -I deploy/funding.py attach; else cat; fi; }
-    timeout --kill-after=30s 10m python3 -I deploy/members.py json | attach \
+    # The same accounts are shut out of the e-reader pages (deploy/ereader_counts.py, not in the public copy either).
+    shut_out() { if [ -f deploy/ereader_counts.py ]; then python3 -I deploy/ereader_counts.py shut; else cat; fi; }
+    timeout --kill-after=30s 10m python3 -I deploy/members.py json | shut_out | attach \
       | timeout --kill-after=30s 12m "${SSH[@]}" "$HOST" members ;;
   smoke)
     python3 -I deploy/smoke.py "$(url_file)" "$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("release",""))' "$DEPLOYED" 2>/dev/null || true)" ;;
