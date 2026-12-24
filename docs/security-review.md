@@ -27,6 +27,9 @@ A shared link now opens on the passage that was shared. The review read the page
 - **Checked:** opening a shared link can send one more search, inside the book the passage is from. It counts toward the
   visitor's daily limits like any other search, and nothing new is kept. The
   [privacy page](https://christianopenlibrary.org/privacy.html) says so.
+- **Corrected:** the privacy page left out GitHub, which hosts the website, and the Internet Archive, which supplies the
+  page pictures. It also said the website never receives the words in a link. The address of a Browse page can carry them,
+  and GitHub receives them. The page now says both.
 
 ## 23 December 2026: e-mail addresses in phone alerts
 
