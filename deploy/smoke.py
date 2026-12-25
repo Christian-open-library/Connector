@@ -29,11 +29,7 @@ TOOLS = ['search_library', 'read_passage', 'find_works', 'read_scripture', 'find
 # A known quote that fails today for a known reason, by name: the start of the one wrong answer that is expected (its
 # writer included) and why. Exactly that answer is printed as KNOWN and left out of the count, so it stops no nightly
 # update and sends no alert; any other answer to the same quote still fails. Take the entry out once it passes.
-KNOWN_WRONG = {
-    'word for word (a catechism\'s "A." is not a word)':
-        ('FOUND WORD FOR WORD: these words are in Thomas Hall ',
-         '2026-12-24: the Library of Congress books made Hall\'s 1660 book the first; fixed by the next connector release'),
-}
+KNOWN_WRONG = {}
 
 # check_quote as AI apps call it: (what it checks, the arguments, the verdict it must give, the author of the work it
 # must cite or None). Each answer was confirmed by hand against the library (16 November 2026). Keep each one to a
@@ -46,6 +42,9 @@ KNOWN_QUOTES = [
      {'quote': 'Be killing sin, or it will be killing you.', 'author': 'John Owen'}, 'exact', 'John Owen'),
     ('word for word (a catechism\'s "A." is not a word)',
      {'quote': "What is the chief end of man? Man's chief end is to glorify God, and to enjoy him for ever."},
+     'exact', 'Westminster Assembly'),
+    ('word for word ("for ever" in the book, "forever" here: 2026-12-24)',
+     {'quote': "Man's chief end is to glorify God, and to enjoy him forever.", 'author': 'Westminster Assembly'},
      'exact', 'Westminster Assembly'),
     ('worded differently',
      {'quote': 'Thou hast made us for thyself, and our hearts are restless until they rest in thee',
@@ -66,11 +65,16 @@ KNOWN_QUOTES = [
     ('not found (misattributed)',
      {'quote': 'Preach the gospel at all times; when necessary, use words', 'author': 'Francis of Assisi'},
      'not_found', None),
+    ('a Bible verse, whoever it is credited to (2026-12-24)',
+     {'quote': 'He hath made every thing beautiful in his time', 'author': 'the Bible'}, 'scripture', None),
+    ('a Bible verse in a translation the library lacks (2026-12-24)',
+     {'quote': 'For I know the plans I have for you, declares the LORD, plans to prosper you and not to harm you, plans to '
+               'give you hope and a future.', 'author': 'Jeremiah'}, 'scripture', None),
 ]
 # The first line of check_quote's answer after its heading, by verdict.
 VERDICT_LINES = {'exact': ('FOUND WORD FOR WORD',), 'reworded': ('FOUND, BUT WORDED DIFFERENTLY',),
                  'other_author': ('FOUND, BUT NOT BY', 'FOUND, BUT BY SOMEONE ELSE', 'FOUND ONLY AS QUOTED'),
-                 'not_found': ('NOT FOUND',)}
+                 'not_found': ('NOT FOUND',), 'scripture': ('SCRIPTURE', 'CLOSE TO SCRIPTURE')}
 
 
 def call(url, body, timeout=120):
@@ -218,7 +222,8 @@ def main():
     for i, (name, args, verdict, author) in enumerate(KNOWN_QUOTES):
         _, r = call(url, {'jsonrpc': '2.0', 'id': 30 + i, 'method': 'tools/call',
                           'params': {'name': 'check_quote', 'arguments': args}})
-        lines = [line for line in text(r).split('\n') if line.strip()]
+        # The line about how common the words are stands before the answer itself (85 works had the catechism's, 2026-12-25).
+        lines = [line for line in text(r).split('\n') if line.strip() and not line.startswith('COMMON WORDING:')]
         said = lines[1] if len(lines) > 1 else (lines[0] if lines else '')
         right = said.startswith(VERDICT_LINES[verdict]) and (author is None or author in said.split(':', 1)[-1][:200])
         if not right and (why := known_wrong(name, said)):

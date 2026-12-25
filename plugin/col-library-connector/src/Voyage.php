@@ -198,11 +198,22 @@ final class Voyage
         } else {
             $info = curl_multi_info_read($p['multi']);
             $errno = is_array($info) ? (int) $info['result'] : curl_errno($p['ch']);
-            $res = $this->result($p['ch'], $errno === 0, $errno, $p['state']);
+            $res = self::afterOurWait($this->result($p['ch'], $errno === 0, $errno, $p['state']));
         }
         curl_multi_remove_handle($p['multi'], $p['ch']);
         curl_multi_close($p['multi']);
         return $res;
+    }
+
+    /**
+     * A prefetched request that curl had already given up on: its handshake was still open when the keyword search
+     * began, and the seconds PHP spent there counted against it, not Voyage. So it may be sent once more, as after any
+     * failed connection (2026-12-24: the first search on a new connection lost its meaning search and re-ranking when
+     * the keyword side took over 3 s). @param array<string,mixed> $res @return array<string,mixed>
+     */
+    public static function afterOurWait(array $res): array
+    {
+        return ($res['status'] ?? 0) === 0 ? ['timeout' => false] + $res : $res;
     }
 
     /** @return array<string,mixed> */
