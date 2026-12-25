@@ -18,4 +18,4 @@ Helpful details: what you found, where it is (file and line, or the request), an
 
 ## Reviews
 
-The latest security review, with what was found and what was fixed, is in [docs/security-review.md](docs/security-review.md).
+A short list of the security reviews is in [docs/security-review.md](docs/security-review.md).
